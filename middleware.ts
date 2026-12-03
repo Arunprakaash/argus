@@ -24,9 +24,11 @@ export async function middleware(req: NextRequest) {
     },
   );
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // getClaims refreshes an expired session and verifies the JWT locally with the
+  // project's asymmetric signing key — no network call to Supabase Auth per
+  // request (getUser did one on every page load, RSC fetch and prefetch).
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims ?? null;
 
   // Protect /dashboard.
   if (req.nextUrl.pathname.startsWith("/dashboard") && !user) {

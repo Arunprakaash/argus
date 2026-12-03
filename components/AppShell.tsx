@@ -6,6 +6,7 @@ import Breadcrumbs from "./Breadcrumbs";
 import SignOutButton from "./SignOutButton";
 import KeyboardShortcuts from "./KeyboardShortcuts";
 import { BreadcrumbProvider } from "./breadcrumb-context";
+import { TimeZoneProvider } from "./timezone";
 
 function NavLink({ href, label, children }: { href: string; label: string; children: React.ReactNode }) {
   const pathname = usePathname();
@@ -18,8 +19,9 @@ function NavLink({ href, label, children }: { href: string; label: string; child
   );
 }
 
-export default function AppShell({ email, children }: { email: string; children: React.ReactNode }) {
+export default function AppShell({ email, tz, children }: { email: string; tz: string; children: React.ReactNode }) {
   return (
+    <TimeZoneProvider tz={tz}>
     <BreadcrumbProvider>
       <div className="app">
         <header className="topbar">
@@ -68,5 +70,6 @@ export default function AppShell({ email, children }: { email: string; children:
         </div>
       </div>
     </BreadcrumbProvider>
+    </TimeZoneProvider>
   );
 }

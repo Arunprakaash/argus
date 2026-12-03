@@ -5,6 +5,7 @@ import LiveIndicator from "@/components/LiveIndicator";
 import DashboardStrip from "@/components/DashboardStrip";
 import { fmtDuration } from "@/lib/format";
 import { Suspense } from "react";
+import { getRequestTimeZone } from "@/lib/tz-server";
 
 export const dynamic = "force-dynamic";
 
@@ -16,9 +17,12 @@ export default async function SessionsPage({
   const { page: pageParam, q, status, period } = await searchParams;
   const page = Math.max(1, Number(pageParam ?? 1));
 
+  const tz = await getRequestTimeZone();
+
   const [{ sessions, total }, stats, semanticSearch] = await Promise.all([
-    listSessions({ page, q, status, period }),
-    getDashboardStats(),
+    listSessions({ page, q, status, period, tz }),
+    // Strip follows the period filter so "Today" totals match the table.
+    getDashboardStats({ period, tz }),
     getSemanticSearchSettings(),
   ]);
 

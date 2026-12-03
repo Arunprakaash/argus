@@ -47,7 +47,7 @@ function extractText(content: unknown): string {
   return "";
 }
 
-type SessionRow = { id: string; status: string };
+type SessionRow = { id: string; status: string; completionReason: string | null };
 
 async function ensureSession(
   db: SupabaseClient,
@@ -70,7 +70,7 @@ async function ensureSession(
   const { data, error } = await db
     .from("sessions")
     .upsert(patch, { onConflict: "room_name" })
-    .select("id, status, started_at")
+    .select("id, status, started_at, completion_reason")
     .single();
   if (error) throw new Error(`ensureSession: ${error.message}`);
 
@@ -78,7 +78,11 @@ async function ensureSession(
   if (data && !(data as { started_at: string | null }).started_at) {
     await db.from("sessions").update({ started_at: firstTs }).eq("id", data.id);
   }
-  return { id: data.id as string, status: data.status as string };
+  return {
+    id: data.id as string,
+    status: data.status as string,
+    completionReason: (data as { completion_reason: string | null }).completion_reason,
+  };
 }
 
 export type IngestResult = { sessionId: string; events: number; completed: boolean };
@@ -210,6 +214,19 @@ export async function processBatch(
   }
   if (endedAt) sessionPatch.ended_at = endedAt;
 
+  // The stale sweeper (close_stale_sessions) ended this session after a long
+  // silence, but the agent is evidently still running — bring it back to live.
+  if (
+    !completeSucceeded &&
+    closeReason === undefined &&
+    session.status === "abandoned" &&
+    session.completionReason === "stale_no_activity"
+  ) {
+    sessionPatch.status = "active";
+    sessionPatch.completion_reason = null;
+    sessionPatch.ended_at = null;
+  }
+
   if (Object.keys(sessionPatch).length) {
     const { error } = await db.from("sessions").update(sessionPatch).eq("id", sessionId);
     if (error) throw new Error(`update session: ${error.message}`);
@@ -217,12 +234,15 @@ export async function processBatch(
 
   // Dropped interview → terminal status, but never downgrade a session already
   // marked completed (possibly by an earlier batch).
+  // A clean `task_completed` close may also upgrade a session the LiveKit webhook
+  // or the stale sweeper already marked abandoned (events can arrive late).
   if (!completeSucceeded && closeReason !== undefined) {
+    const next = statusFromCloseReason(closeReason);
     await db
       .from("sessions")
-      .update({ status: statusFromCloseReason(closeReason) })
+      .update({ status: next })
       .eq("id", sessionId)
-      .eq("status", "active");
+      .in("status", next === "completed" ? ["active", "abandoned"] : ["active"]);
   }
 
   // 3) On end (clean completion or drop), enqueue analysis (best-effort).

@@ -1,7 +1,10 @@
 import { db } from "./db";
 import { env } from "./env";
-import { llmCostUsd, ttsCostUsd, sttCostUsd } from "./cost";
-import { RecordingNotFoundError, signInterviewRecording } from "./interview-recording";
+import { ModelInfoMap } from "llm-info";
+import { ttsCostUsd, sttCostUsd } from "./cost";
+import { LIVE_IDLE_MS, liveCutoffIso } from "./live";
+import { periodStart } from "./tz";
+import { signInterviewRecording } from "./interview-recording";
 
 // Server-side data access for the dashboard (service-role; RLS-bypassing).
 
@@ -55,12 +58,19 @@ export type SessionFilters = {
   q?: string;
   status?: string;
   period?: string;
+  /** Reviewer's IANA timezone; "today" means their local day. */
+  tz?: string;
 };
+
+// PostgREST `or=(...)` uses commas/parens as syntax — strip them from user input.
+function sanitizeSearch(q: string): string {
+  return q.replace(/[,()%*\\]/g, " ").trim();
+}
 
 export async function listSessions(
   filters: SessionFilters = {},
 ): Promise<{ sessions: SessionRow[]; total: number }> {
-  const { page = 1, q, status, period } = filters;
+  const { page = 1, q, status, period, tz = "UTC" } = filters;
   const from = (page - 1) * PAGE_SIZE;
   const to = from + PAGE_SIZE - 1;
 
@@ -73,25 +83,23 @@ export async function listSessions(
     .order("created_at", { ascending: false })
     .range(from, to);
 
-  if (q?.trim()) {
-    query = query.or(`candidate_name.ilike.%${q.trim()}%,room_name.ilike.%${q.trim()}%`);
+  const term = q ? sanitizeSearch(q) : "";
+  if (term) {
+    query = query.or(`candidate_name.ilike.%${term}%,room_name.ilike.%${term}%`);
   }
 
-  if (status && ["active", "completed", "abandoned"].includes(status)) {
+  if (status === "active") {
+    // Same definition as the "in progress" banner: still reporting, not ended.
+    query = query.eq("status", "active").is("ended_at", null).gte("updated_at", liveCutoffIso());
+  } else if (status && ["completed", "abandoned"].includes(status)) {
     query = query.eq("status", status);
   }
 
-  if (period && period !== "all") {
-    const days = period === "today" ? 0 : period === "7d" ? 7 : period === "30d" ? 30 : null;
-    if (days !== null) {
-      const cutoff = new Date();
-      if (days === 0) cutoff.setHours(0, 0, 0, 0);
-      else cutoff.setDate(cutoff.getDate() - days);
-      query = query.gte("created_at", cutoff.toISOString());
-    }
-  }
+  const since = periodStart(period, tz);
+  if (since) query = query.gte("created_at", since.toISOString());
 
-  const { data, count } = await query;
+  const { data, count, error } = await query;
+  if (error) throw new Error(`listSessions: ${error.message}`);
   const sessions: SessionRow[] = (data ?? []).map((row) => {
     const { annotations, ...session } = row as typeof row & { annotations?: { count: number }[] };
     return {
@@ -102,92 +110,98 @@ export async function listSessions(
   return { sessions, total: count ?? 0 };
 }
 
-export async function getDashboardStats(): Promise<DashboardStats> {
-  const supabase = db();
-  const [totals, issueAnalyses, durations, metricsData] = await Promise.all([
-    supabase.from("sessions").select("status", { count: "exact" }),
-    supabase.from("analyses").select("session_id, verdict").eq("kind", "issue_detection"),
-    supabase.from("sessions").select("duration_sec").not("duration_sec", "is", null),
-    supabase.from("sessions").select("metrics").not("metrics", "is", null),
-  ]);
+type UsageRow = {
+  type: string;
+  model: string | null;
+  input_tokens: number;
+  output_tokens: number;
+  characters: number;
+  audio_sec: number;
+};
 
-  const sessions = totals.data ?? [];
-  const total = totals.count ?? 0;
-  const completed = sessions.filter((s) => s.status === "completed").length;
-  const abandoned = sessions.filter((s) => s.status === "abandoned").length;
-  const active = sessions.filter((s) => s.status === "active").length;
+type StatsRpc = {
+  total: number;
+  completed: number;
+  abandoned: number;
+  active: number;
+  with_issues: number;
+  avg_duration_sec: number | null;
+  usage: UsageRow[];
+};
 
-  const withIssues = (issueAnalyses.data ?? []).filter(
-    (a) => ((a.verdict as any)?.findings?.length ?? 0) > 0,
-  ).length;
+// Aggregation happens in Postgres (public.dashboard_stats); only pricing is
+// applied here because model prices live in the llm-info package.
+export async function getDashboardStats(
+  opts: { period?: string; tz?: string } = {},
+): Promise<DashboardStats> {
+  const since = periodStart(opts.period, opts.tz ?? "UTC");
+  const { data, error } = await db().rpc("dashboard_stats", {
+    p_from: since ? since.toISOString() : null,
+    p_idle: `${LIVE_IDLE_MS / 1000} seconds`,
+  });
+  if (error) throw new Error(`dashboard_stats: ${error.message}`);
+  const r = data as StatsRpc;
 
-  const durs = (durations.data ?? []).map((s) => s.duration_sec as number);
-  const avgDurationSec = durs.length ? durs.reduce((a, b) => a + b, 0) / durs.length : null;
-
-  // Aggregate token usage + cost across all sessions, keeping per-model breakdown
   let totalInputTokens = 0, totalOutputTokens = 0, totalTtsChars = 0, totalSttSec = 0;
   let estimatedCostUsd = 0;
   const llmMap: Record<string, ModelUsageStat> = {};
   const ttsMap: Record<string, TtsUsageStat> = {};
-  let sttDur = 0, sttCost = 0;
+  let sttCost = 0;
 
-  const { ModelInfoMap } = await import("llm-info");
-
-  for (const row of metricsData.data ?? []) {
-    const usage: any[] = (row.metrics as any)?.model_usage ?? [];
-    for (const u of usage) {
-      if (u.type === "llm_usage") {
-        const model = u.model ?? "unknown";
-        const inp = u.input_tokens ?? 0;
-        const out = u.output_tokens ?? 0;
-        const info = (ModelInfoMap as Record<string, any>)[model];
-        const inPrice = info?.pricePerMillionInputTokens ?? 0;
-        const outPrice = info?.pricePerMillionOutputTokens ?? 0;
-        const cost = (inp * inPrice + out * outPrice) / 1_000_000;
-        totalInputTokens += inp;
-        totalOutputTokens += out;
-        estimatedCostUsd += cost;
-        if (!llmMap[model]) llmMap[model] = { model, inputTokens: 0, outputTokens: 0, costUsd: 0, inputPricePerM: inPrice, outputPricePerM: outPrice };
-        llmMap[model].inputTokens += inp;
-        llmMap[model].outputTokens += out;
-        llmMap[model].costUsd += cost;
-      } else if (u.type === "tts_usage") {
-        const model = u.model ?? "tts-1";
-        const chars = u.characters_count ?? 0;
-        const isHd = model.includes("hd");
-        const pricePerMChars = isHd ? 30 : 15;
-        const cost = (chars * pricePerMChars) / 1_000_000;
-        totalTtsChars += chars;
-        estimatedCostUsd += cost;
-        if (!ttsMap[model]) ttsMap[model] = { model, chars: 0, costUsd: 0, pricePerMChars };
-        ttsMap[model].chars += chars;
-        ttsMap[model].costUsd += cost;
-      } else if (u.type === "stt_usage") {
-        const secs = u.audio_duration ?? 0;
-        const cost = sttCostUsd(secs);
-        totalSttSec += secs;
-        sttDur += secs;
-        sttCost += cost;
-        estimatedCostUsd += cost;
-      }
+  for (const u of r.usage ?? []) {
+    const inp = Number(u.input_tokens) || 0;
+    const out = Number(u.output_tokens) || 0;
+    const chars = Number(u.characters) || 0;
+    const secs = Number(u.audio_sec) || 0;
+    if (u.type === "llm_usage") {
+      const model = u.model ?? "unknown";
+      const info = (ModelInfoMap as Record<string, any>)[model];
+      const inPrice = info?.pricePerMillionInputTokens ?? 0;
+      const outPrice = info?.pricePerMillionOutputTokens ?? 0;
+      const cost = (inp * inPrice + out * outPrice) / 1_000_000;
+      totalInputTokens += inp;
+      totalOutputTokens += out;
+      estimatedCostUsd += cost;
+      const m = (llmMap[model] ??= { model, inputTokens: 0, outputTokens: 0, costUsd: 0, inputPricePerM: inPrice, outputPricePerM: outPrice });
+      m.inputTokens += inp;
+      m.outputTokens += out;
+      m.costUsd += cost;
+    } else if (u.type === "tts_usage") {
+      const model = u.model ?? "tts-1";
+      const pricePerMChars = model.includes("hd") ? 30 : 15;
+      const cost = ttsCostUsd(model, chars);
+      totalTtsChars += chars;
+      estimatedCostUsd += cost;
+      const m = (ttsMap[model] ??= { model, chars: 0, costUsd: 0, pricePerMChars });
+      m.chars += chars;
+      m.costUsd += cost;
+    } else if (u.type === "stt_usage") {
+      const cost = sttCostUsd(secs);
+      totalSttSec += secs;
+      sttCost += cost;
+      estimatedCostUsd += cost;
     }
   }
 
   return {
-    total, completed, abandoned, active, withIssues, avgDurationSec,
+    total: Number(r.total) || 0,
+    completed: Number(r.completed) || 0,
+    abandoned: Number(r.abandoned) || 0,
+    active: Number(r.active) || 0,
+    withIssues: Number(r.with_issues) || 0,
+    avgDurationSec: r.avg_duration_sec != null ? Number(r.avg_duration_sec) : null,
     totalInputTokens, totalOutputTokens, totalTtsChars, totalSttSec, estimatedCostUsd,
     llmByModel: Object.values(llmMap),
     ttsByModel: Object.values(ttsMap),
-    sttStats: { durationSec: sttDur, costUsd: sttCost, pricePerMin: 0.0059 },
+    sttStats: { durationSec: totalSttSec, costUsd: sttCost, pricePerMin: 0.0059 },
   };
 }
 
 export async function getSessionDetail(id: string) {
   const supabase = db();
-  const { data: session } = await supabase.from("sessions").select("*").eq("id", id).single();
-  if (!session) return null;
-
-  const [turns, flags, analyses, recordings, events, toolEvents, annotations] = await Promise.all([
+  // All reads are keyed by id, so issue them together instead of session-first.
+  const [sessionRes, turns, flags, analyses, recordings, events, toolEvents, annotations] = await Promise.all([
+    supabase.from("sessions").select("*").eq("id", id).maybeSingle(),
     supabase.from("transcript_turns").select("id, session_id, role, text, ts, interrupted").eq("session_id", id).order("ts"),
     supabase.from("flags").select("*").eq("session_id", id).order("ts"),
     supabase.from("analyses").select("*").eq("session_id", id),
@@ -211,26 +225,23 @@ export async function getSessionDetail(id: string) {
       .order("created_at", { ascending: true }),
   ]);
 
-  let recordingUrl: string | null = null;
-  const rec = (recordings.data ?? [])[0] as { bucket_key?: string } | undefined;
-  if (rec?.bucket_key) {
-    const { data: signed } = await supabase.storage
-      .from(env.recordingsBucket())
-      .createSignedUrl(rec.bucket_key, 600);
-    recordingUrl = signed?.signedUrl ?? null;
-  }
+  const session = sessionRes.data;
+  if (!session) return null;
 
-  let interviewVideoUrl: string | null = null;
-  let interviewVideoExpiresInSec = 600;
-  try {
-    const signed = await signInterviewRecording(session.metadata);
-    interviewVideoUrl = signed.url;
-    interviewVideoExpiresInSec = signed.expiresInSec;
-  } catch (err) {
-    if (!(err instanceof RecordingNotFoundError)) {
-      // AWS misconfig or invalid URL — page still loads without video.
-    }
-  }
+  // Sign the audio + video URLs concurrently.
+  const rec = (recordings.data ?? [])[0] as { bucket_key?: string } | undefined;
+  const [recordingUrl, video] = await Promise.all([
+    rec?.bucket_key
+      ? supabase.storage
+          .from(env.recordingsBucket())
+          .createSignedUrl(rec.bucket_key, 600)
+          .then(({ data }) => data?.signedUrl ?? null)
+      : Promise.resolve(null),
+    // No recording, AWS misconfig or invalid URL — page still loads without video.
+    signInterviewRecording(session.metadata).catch(() => null),
+  ]);
+  const interviewVideoUrl: string | null = video?.url ?? null;
+  const interviewVideoExpiresInSec = video?.expiresInSec ?? 600;
 
   const byKind: Record<string, any> = {};
   for (const a of analyses.data ?? []) byKind[(a as any).kind] = a;

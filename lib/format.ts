@@ -42,10 +42,11 @@ export function fmtTimecode(sec?: number | null): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
-export function fmtDate(iso?: string | null): string {
+export function fmtDate(iso?: string | null, timeZone?: string): string {
   if (!iso) return "—";
   const d = new Date(iso);
   return d.toLocaleString("en-US", {
+    timeZone,
     month: "short",
     day: "numeric",
     hour: "2-digit",

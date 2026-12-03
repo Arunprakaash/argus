@@ -11,10 +11,9 @@ export default async function SessionDetail({ params }: { params: Promise<{ id: 
   const [d, supabase] = await Promise.all([getSessionDetail(id), supabaseServer()]);
   if (!d) notFound();
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  const authorLabel = authorFromEmail(user?.email);
+  const { data } = await supabase.auth.getClaims();
+  const email = typeof data?.claims?.email === "string" ? data.claims.email : undefined;
+  const authorLabel = authorFromEmail(email);
 
   return <SessionView data={d} authorLabel={authorLabel} />;
 }

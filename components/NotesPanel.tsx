@@ -1,7 +1,7 @@
 "use client";
 
+import { LocalTime } from "@/components/timezone";
 import { useState } from "react";
-import { fmtDate } from "@/lib/format";
 
 type Annotation = { id: string; note: string; author: string | null; created_at: string };
 
@@ -61,7 +61,7 @@ export default function NotesPanel({
             <div className="note-row" key={n.id}>
               <div className="note-meta">
                 <span className="note-author">{n.author || "QA"}</span>
-                <span className="muted" style={{ fontSize: 12 }}>{fmtDate(n.created_at)}</span>
+                <span className="muted" style={{ fontSize: 12 }}><LocalTime iso={n.created_at} /></span>
                 <button className="note-del" onClick={() => remove(n.id)} title="Delete">×</button>
               </div>
               <div className="note-body">{n.note}</div>

@@ -1,7 +1,8 @@
 "use client";
 
+import { LocalTime } from "@/components/timezone";
 import { useState, useEffect } from "react";
-import { statusBadgeClass, severityClass, fmtDuration, fmtDate, titleCase } from "@/lib/format";
+import { statusBadgeClass, severityClass, fmtDuration, titleCase } from "@/lib/format";
 import { useSetBreadcrumbTail } from "./breadcrumb-context";
 import NotesPanel from "./NotesPanel";
 import TranscriptReplayPanel from "./TranscriptReplayPanel";
@@ -65,7 +66,7 @@ function ToolCallRow({ item }: { item: Extract<MergedItem, { _kind: "tool" }> })
       >
         <span style={{ color: c, fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", flexShrink: 0 }}>Tool call</span>
         <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--text)" }}>{TOOL_LABELS[item.name] ?? item.name}</span>
-        <span className="ts" style={{ marginLeft: "auto" }}>{fmtDate(item.ts)}</span>
+        <span className="ts" style={{ marginLeft: "auto" }}><LocalTime iso={item.ts} /></span>
         <span style={{ color: "var(--muted)", fontSize: 10 }}>{open ? "▲" : "▼"}</span>
       </div>
       {open && (
@@ -120,7 +121,7 @@ function TranscriptWithTools({ transcript, toolEvents }: { transcript: any[]; to
                 <div className="turn-role">{item.role === "assistant" ? "Agent" : "Candidate"}</div>
                 <div className="txt">{item.text}</div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <div className="ts" suppressHydrationWarning>{fmtDate(item.ts)}</div>
+                  <div className="ts"><LocalTime iso={item.ts} /></div>
                   {item.interrupted && (
                     <span style={{ fontSize: 10, color: "var(--muted)", letterSpacing: "0.04em", textTransform: "uppercase" }}>interrupted</span>
                   )}
@@ -302,7 +303,7 @@ export default function SessionView({
           </div>
           <div className="muted" style={{ fontSize: 13 }}>
             <span className="mono">{s.room_name}</span>
-            {s.started_at && <> · <span suppressHydrationWarning>{fmtDate(s.started_at)}</span>{s.ended_at && <span suppressHydrationWarning> – {fmtDate(s.ended_at)}</span>}</>}
+            {s.started_at && <> · <span><LocalTime iso={s.started_at} /></span>{s.ended_at && <span> – <LocalTime iso={s.ended_at} /></span>}</>}
           </div>
         </div>
         <a
@@ -469,7 +470,7 @@ export default function SessionView({
                     <div className="finding" key={f.id}>
                       <div className="row">
                         <span className="badge">{titleCase(f.type)}</span>
-                        <span className="muted mono">{fmtDate(f.ts)}</span>
+                        <span className="muted mono"><LocalTime iso={f.ts} /></span>
                       </div>
                     </div>
                   ))}
@@ -544,7 +545,7 @@ export default function SessionView({
               <tbody>
                 {data.timeline.map((e: any) => (
                   <tr key={e.id}>
-                    <td className="mono">{fmtDate(e.ts)}</td>
+                    <td className="mono"><LocalTime iso={e.ts} /></td>
                     <td><span className="badge gray">{e.source}</span></td>
                     <td className="mono">{e.type}</td>
                   </tr>
