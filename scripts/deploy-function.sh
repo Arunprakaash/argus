@@ -16,6 +16,9 @@ fi
 
 # Pull keys from .env.local without exporting the whole file.
 OPENAI_API_KEY=$(grep -E '^OPENAI_API_KEY=' .env.local | cut -d= -f2-)
+LLM_API_KEY=$(grep -E '^LLM_API_KEY=' .env.local | cut -d= -f2-)
+LLM_BASE_URL=$(grep -E '^LLM_BASE_URL=' .env.local | cut -d= -f2-)
+ANALYSIS_BATCH=$(grep -E '^ANALYSIS_BATCH=' .env.local | cut -d= -f2-)
 ANALYSIS_MODEL=$(grep -E '^ANALYSIS_MODEL=' .env.local | cut -d= -f2-)
 ANALYSIS_MODEL_HARD=$(grep -E '^ANALYSIS_MODEL_HARD=' .env.local | cut -d= -f2-)
 RESEND_API_KEY=$(grep -E '^RESEND_API_KEY=' .env.local | cut -d= -f2-)
@@ -30,6 +33,9 @@ npx supabase link --project-ref "$REF" --password "$DB_PASSWORD"
 echo "==> Setting function secrets (SUPABASE_URL/SERVICE_ROLE are auto-provided)"
 npx supabase secrets set \
   OPENAI_API_KEY="$OPENAI_API_KEY" \
+  LLM_API_KEY="$LLM_API_KEY" \
+  LLM_BASE_URL="$LLM_BASE_URL" \
+  ANALYSIS_BATCH="${ANALYSIS_BATCH:-3}" \
   ANALYSIS_MODEL="$ANALYSIS_MODEL" \
   ANALYSIS_MODEL_HARD="$ANALYSIS_MODEL_HARD" \
   RESEND_API_KEY="$RESEND_API_KEY" \
