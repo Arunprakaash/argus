@@ -44,12 +44,25 @@ export async function POST(req: Request) {
         const livekitSessionId = event.room?.sid ?? null;
         const endedPatch: Record<string, unknown> = { ended_at: new Date().toISOString() };
         if (livekitSessionId) endedPatch.livekit_session_id = livekitSessionId;
-        // Mark abandoned only if the agent didn't already report a clean close.
         await supabase
           .from("sessions")
           .update(endedPatch)
           .eq("room_name", roomName)
           .is("ended_at", null);
+        // The room is gone, so nothing is in progress any more. If the agent never
+        // reported a close (crash, dropped final batch), end it as abandoned. A late
+        // complete_interview batch still upgrades it to completed in ingest.
+        await supabase
+          .from("sessions")
+          .update({ status: "abandoned", completion_reason: "room_finished" })
+          .eq("room_name", roomName)
+          .eq("status", "active")
+          .is("completion_reason", null);
+        await supabase
+          .from("sessions")
+          .update({ status: "abandoned" })
+          .eq("room_name", roomName)
+          .eq("status", "active");
         break;
       }
 

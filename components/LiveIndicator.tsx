@@ -1,28 +1,57 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
+import { liveCutoffIso } from "@/lib/live";
 
+type SessionChange = { eventType: string; new?: { status?: string } };
+
+// "N sessions in progress" — only sessions still reporting (see lib/live.ts).
 export default function LiveIndicator({ initial }: { initial: number }) {
   const [count, setCount] = useState(initial);
   const router = useRouter();
+  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Keep in sync with the server value after router.refresh().
+  useEffect(() => setCount(initial), [initial]);
 
   useEffect(() => {
     const sb = supabaseBrowser();
+
+    const recount = () =>
+      sb.from("sessions")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "active")
+        .is("ended_at", null)
+        .gte("updated_at", liveCutoffIso())
+        .then(({ count, error }) => { if (!error) setCount(count ?? 0); });
+
     const channel = sb
       .channel("sessions-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "sessions" }, () => {
-        sb.from("sessions")
-          .select("id", { count: "exact", head: true })
-          .eq("status", "active")
-          .then(({ count }) => {
-            setCount(count ?? 0);
-            router.refresh();
-          });
+      .on("postgres_changes", { event: "*", schema: "public", table: "sessions" }, (payload: SessionChange) => {
+        // Ingest touches the active session row on every batch (~every 2s per
+        // live interview). Those heartbeats change nothing on this page, and
+        // re-rendering it for each one is what made the dashboard crawl.
+        if (payload.eventType === "UPDATE" && payload.new?.status === "active") return;
+        // Lifecycle change (new session, ended, analysed): one throttled refresh.
+        if (pending.current) return;
+        pending.current = setTimeout(() => {
+          pending.current = null;
+          recount();
+          router.refresh();
+        }, 1500);
       })
       .subscribe();
-    return () => { sb.removeChannel(channel); };
+
+    // Drop sessions that silently stopped reporting without waiting for the sweeper.
+    const tick = setInterval(recount, 60_000);
+
+    return () => {
+      clearInterval(tick);
+      if (pending.current) clearTimeout(pending.current);
+      sb.removeChannel(channel);
+    };
   }, [router]);
 
   if (count === 0) return null;

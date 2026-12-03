@@ -809,3 +809,12 @@ kbd {
 [data-theme="dark"] .brand-logo-line { stroke: var(--text); }
 tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--accent); outline-offset: -2px; }
 @keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0; } }
+
+/* Loading skeletons for the dashboard loading.tsx files, shown instantly on navigation. */
+.skel {
+  background: var(--panel-2);
+  border-radius: 4px;
+  animation: skel-fade 1.2s ease-in-out infinite;
+}
+@keyframes skel-fade { 0%,100% { opacity: 1; } 50% { opacity: 0.45; } }
+@media (prefers-reduced-motion: reduce) { .skel { animation: none; } }

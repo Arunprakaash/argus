@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { fmtDate } from "@/lib/format";
+import { getRequestTimeZone } from "@/lib/tz-server";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,7 @@ async function getFunctionStats() {
 }
 
 export default async function FunctionsPage() {
-  const stats = await getFunctionStats();
+  const [stats, tz] = await Promise.all([getFunctionStats(), getRequestTimeZone()]);
 
   const FUNCTIONS = [
     {
@@ -90,7 +91,7 @@ export default async function FunctionsPage() {
               </div>
               <div className="fn-stat">
                 <div className="st-l">Last run</div>
-                <div className="st-v" style={{ fontSize: 14, fontWeight: 500 }}>{fmtDate(stats.lastRun)}</div>
+                <div className="st-v" style={{ fontSize: 14, fontWeight: 500 }}>{fmtDate(stats.lastRun, tz)}</div>
               </div>
             </div>
 

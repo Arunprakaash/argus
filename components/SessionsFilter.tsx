@@ -1,8 +1,9 @@
 "use client";
 
+import { LocalTime } from "@/components/timezone";
 import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { useCallback, useTransition, useState, useRef, useEffect } from "react";
-import { statusBadgeClass, fmtDuration, fmtDate } from "@/lib/format";
+import { statusBadgeClass, fmtDuration } from "@/lib/format";
 import SessionsTable from "@/components/SessionsTable";
 import type { SessionRow } from "@/lib/data";
 
@@ -42,7 +43,7 @@ export default function SessionsFilter({
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const [, startTransition] = useTransition();
+  const [isPending, startTransition] = useTransition();
 
   const q = params.get("q") ?? "";
   const status = params.get("status") ?? "";
@@ -268,7 +269,7 @@ export default function SessionsFilter({
                       <td style={{ fontWeight: 600 }}>{s.candidate_name || "Unknown"}</td>
                       <td><span className={`badge dot ${statusBadgeClass(s.status)}`}>{s.status}</span></td>
                       <td>{fmtDuration(s.duration_sec)}</td>
-                      <td className="muted">{fmtDate(s.started_at)}</td>
+                      <td className="muted"><LocalTime iso={s.started_at} /></td>
                       <td><span className="badge gray">{Math.round(s.similarity * 100)}%</span></td>
                     </tr>
                   ))}
@@ -277,7 +278,9 @@ export default function SessionsFilter({
           </div>
         </div>
       ) : (
-        <SessionsTable sessions={sessions} page={page} total={total} totalPages={totalPages} />
+        <div style={{ opacity: isPending ? 0.55 : 1, transition: "opacity 120ms" }} aria-busy={isPending}>
+          <SessionsTable sessions={sessions} page={page} total={total} totalPages={totalPages} />
+        </div>
       )}
     </div>
   );

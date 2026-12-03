@@ -1,8 +1,10 @@
 "use client";
 
+import { LocalTime } from "@/components/timezone";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { statusBadgeClass, fmtDuration, fmtDate, titleCase } from "@/lib/format";
+import { statusBadgeClass, fmtDuration, titleCase } from "@/lib/format";
 import type { SessionRow } from "@/lib/data";
 import { PAGE_SIZE } from "@/lib/data";
 
@@ -76,6 +78,7 @@ export default function SessionsTable({
                 ref={(el) => { rowRefs.current[i] = el; }}
                 className={`clickable${focused === i ? " kb-focused" : ""}`}
                 onClick={() => router.push(`/dashboard/sessions/${s.id}`)}
+                onMouseEnter={() => router.prefetch(`/dashboard/sessions/${s.id}`)}
               >
                 <td style={{ fontWeight: 600 }}>{s.candidate_name || "Unknown"}</td>
                 <td>
@@ -98,7 +101,7 @@ export default function SessionsTable({
                     ) : "—"}
                   </span>
                 </td>
-                <td className="muted">{fmtDate(s.started_at || s.created_at)}</td>
+                <td className="muted"><LocalTime iso={s.started_at || s.created_at} /></td>
                 <td className="mono">{s.room_name}</td>
               </tr>
             ))}
@@ -112,11 +115,11 @@ export default function SessionsTable({
           <span className="pg-info">{from}–{to} of {total}</span>
           <div className="pg-btns">
             {page > 1
-              ? <a href={pageHref(page - 1)} className="btn">← Prev</a>
+              ? <Link href={pageHref(page - 1)} className="btn">← Prev</Link>
               : <span className="btn" style={{ opacity: 0.35, cursor: "not-allowed" }}>← Prev</span>}
             <span className="pg-curr">{page} / {totalPages}</span>
             {page < totalPages
-              ? <a href={pageHref(page + 1)} className="btn">Next →</a>
+              ? <Link href={pageHref(page + 1)} className="btn">Next →</Link>
               : <span className="btn" style={{ opacity: 0.35, cursor: "not-allowed" }}>Next →</span>}
           </div>
         </div>

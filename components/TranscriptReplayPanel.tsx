@@ -1,7 +1,8 @@
 "use client";
 
+import { LocalTime } from "@/components/timezone";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { fmtDate, fmtTimecode, titleCase } from "@/lib/format";
+import { fmtTimecode, titleCase } from "@/lib/format";
 import { FLAG_TOOL_TO_TYPE } from "@/lib/schema";
 
 type BBox = { x1: number; y1: number; x2: number; y2: number };
@@ -579,7 +580,7 @@ function ToolCallRow({ item, active }: { item: Extract<MergedItem, { _kind: "too
       >
         <span style={{ color: c, fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", flexShrink: 0 }}>Tool call</span>
         <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--text)" }}>{TOOL_LABELS[item.name] ?? item.name}</span>
-        <span className="ts" style={{ marginLeft: "auto" }}>{fmtDate(item.ts)}</span>
+        <span className="ts" style={{ marginLeft: "auto" }}><LocalTime iso={item.ts} /></span>
         <span style={{ color: "var(--muted)", fontSize: 10 }}>{open ? "▲" : "▼"}</span>
       </div>
       {open && (
@@ -808,7 +809,7 @@ export default function TranscriptReplayPanel({
                     <div className="turn-role">{item.role === "assistant" ? "Agent" : "Candidate"}</div>
                     <div className="txt">{item.text}</div>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <div className="ts" suppressHydrationWarning>{fmtDate(item.ts)}</div>
+                      <div className="ts"><LocalTime iso={item.ts} /></div>
                       {item.interrupted && (
                         <span style={{ fontSize: 10, color: "var(--muted)", letterSpacing: "0.04em", textTransform: "uppercase" }}>interrupted</span>
                       )}
