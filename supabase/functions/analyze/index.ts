@@ -2,9 +2,15 @@
 // Invoked on a schedule (pg_cron → net.http_post). Drains the `analysis_jobs`
 // pgmq queue and runs LLM analyses against stored interview data.
 //
-// Secrets (set via `supabase secrets set`):
-//   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, ANTHROPIC_API_KEY,
-//   ANALYSIS_MODEL (default claude-sonnet-4-6), ANALYSIS_MODEL_HARD (claude-opus-4-8),
+// Secrets (set via the Management API, see DEPLOY.md):
+//   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (auto-provided)
+//   LLM_API_KEY      chat-completions key (falls back to OPENAI_API_KEY)
+//   LLM_BASE_URL     OpenAI-compatible endpoint, e.g. https://api.groq.com/openai/v1
+//                    (unset = OpenAI)
+//   ANALYSIS_MODEL / ANALYSIS_MODEL_HARD   coverage + issue-detection models
+//   ANALYSIS_BATCH   sessions per invocation (default 3; keeps Groq's free
+//                    per-minute token cap and the function wall clock happy)
+//   OPENAI_API_KEY   only for transcript embeddings (semantic search)
 //   RESEND_API_KEY, RESEND_FROM (optional), ARGUS_APP_URL (dashboard links in alerts)
 
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -12,24 +18,41 @@ import OpenAI from "npm:openai@4";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY")!;
+const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY") ?? "";
+const LLM_API_KEY = Deno.env.get("LLM_API_KEY") || OPENAI_API_KEY;
+const LLM_BASE_URL = Deno.env.get("LLM_BASE_URL") || undefined;
 const MODEL = Deno.env.get("ANALYSIS_MODEL") ?? "gpt-4o-mini";
 const MODEL_HARD = Deno.env.get("ANALYSIS_MODEL_HARD") ?? "gpt-4o";
 
-const BATCH = 5; // jobs per invocation
-const VT = 120; // visibility timeout seconds
+const BATCH = Number(Deno.env.get("ANALYSIS_BATCH") ?? 3); // jobs per invocation
+const VT = 300; // visibility timeout seconds (> worst-case processing incl. 429 backoff)
+
+// Issue detection sends the full transcript in one request. Groq's free tier caps
+// each model at 8k tokens/minute, so very long transcripts (~1% of sessions) are
+// trimmed to their opening and closing parts instead of failing outright.
+const MAX_TRANSCRIPT_CHARS = 20_000;
 
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE, {
   auth: { persistSession: false },
 });
-const openai = new OpenAI({ apiKey: OPENAI_API_KEY });
+// The SDK retries 429s honouring Retry-After; free tiers rate-limit per minute.
+const llm = new OpenAI({ apiKey: LLM_API_KEY, baseURL: LLM_BASE_URL, maxRetries: 6 });
+const embeddingsClient = OPENAI_API_KEY ? new OpenAI({ apiKey: OPENAI_API_KEY }) : null;
+
+// gpt-oss models (Groq) reason before answering; reasoning tokens count toward
+// max_tokens, so give them room and keep the effort low for these yes/no checks.
+function modelParams(model: string): Record<string, unknown> {
+  return model.startsWith("openai/gpt-oss")
+    ? { max_tokens: 4096, reasoning_effort: "low" }
+    : { max_tokens: 1024 };
+}
 
 // ── LLM helpers ───────────────────────────────────────────────────────────────
 async function askJson<T>(model: string, system: string, user: string): Promise<T> {
-  const resp = await openai.chat.completions.create({
+  const resp = await llm.chat.completions.create({
     model,
     temperature: 0,
-    max_tokens: 1024,
+    ...modelParams(model),
     response_format: { type: "json_object" },
     messages: [
       {
@@ -38,7 +61,7 @@ async function askJson<T>(model: string, system: string, user: string): Promise<
       },
       { role: "user", content: user },
     ],
-  });
+  } as OpenAI.ChatCompletionCreateParamsNonStreaming);
   const text = resp.choices[0]?.message?.content ?? "{}";
   return JSON.parse(text) as T;
 }
@@ -72,8 +95,15 @@ function interviewerTranscript(turns: Turn[]): string {
     .join("\n\n");
 }
 
-function fullTranscript(turns: Turn[]): string {
-  return turns.map((t) => `${t.role}: ${t.text}`).join("\n");
+function fullTranscript(turns: Turn[]): { text: string; truncated: boolean } {
+  const text = turns.map((t) => `${t.role}: ${t.text}`).join("\n");
+  if (text.length <= MAX_TRANSCRIPT_CHARS) return { text, truncated: false };
+  const head = Math.floor(MAX_TRANSCRIPT_CHARS * 0.6);
+  const tail = MAX_TRANSCRIPT_CHARS - head;
+  return {
+    text: `${text.slice(0, head)}\n\n[... middle of transcript omitted for length ...]\n\n${text.slice(-tail)}`,
+    truncated: true,
+  };
 }
 
 // Reconstruct the agent judge's decision from complete_interview tool outputs.
@@ -100,9 +130,11 @@ async function runCoverageRecheck(
   events: Array<{ type: string; payload: any }>,
 ) {
   const transcript = interviewerTranscript(turns);
-  const results = await Promise.all(
-    fixedQuestions.map(async (q) => ({ q, asked: await judgeQuestionAsked(q, transcript) })),
-  );
+  // Sequential on purpose: parallel bursts trip per-minute token limits.
+  const results: Array<{ q: string; asked: boolean }> = [];
+  for (const q of fixedQuestions) {
+    results.push({ q, asked: await judgeQuestionAsked(q, transcript) });
+  }
   const missing = results.filter((r) => !r.asked).map((r) => r.q);
   const ourMissingDetected = missing.length > 0;
   const agentMissing = agentDetectedMissing(events);
@@ -143,21 +175,24 @@ REAL issues to flag (concrete failures only, with direct evidence from the trans
 
 If you are unsure whether something is an issue, DO NOT flag it. Only flag clear, unambiguous failures with a direct quote from the transcript as evidence.`;
 
+  const transcript = fullTranscript(turns);
   const user = `Fixed questions:\n${fixedQuestions.map((q, i) => `${i + 1}. ${q}`).join("\n")}
 
 Transcript:
-${fullTranscript(turns)}
+${transcript.text}
 
 Return JSON: { "findings": [ { "category": string, "severity": "low|medium|high", "evidence": string } ] }`;
-  return askJson<{ findings: Array<{ category: string; severity: string; evidence: string }> }>(
+  const out = await askJson<{ findings: Array<{ category: string; severity: string; evidence: string }> }>(
     MODEL_HARD,
     system,
     user,
   );
+  return transcript.truncated ? { ...out, truncated: true } : out;
 }
 
 // ── per-job processing ────────────────────────────────────────────────────────────
-async function processJob(sessionId: string) {
+// `silent` jobs (backfills/re-runs of old sessions) skip Slack/email/webhook alerts.
+async function processJob(sessionId: string, silent = false) {
   const { data: session } = await supabase
     .from("sessions")
     .select("id, status, completion_reason, fixed_questions, started_at, ended_at")
@@ -223,7 +258,8 @@ async function processJob(sessionId: string) {
     if (semanticEnabled) {
       const text = turnList.map((t) => `${t.role}: ${t.text}`).join("\n").slice(0, 8000);
       if (text.trim()) {
-        const resp = await openai.embeddings.create({ model: "text-embedding-3-small", input: text });
+        if (!embeddingsClient) throw new Error("OPENAI_API_KEY not set; embeddings need OpenAI");
+        const resp = await embeddingsClient.embeddings.create({ model: "text-embedding-3-small", input: text });
         await supabase.from("sessions").update({ transcript_embedding: resp.data[0].embedding }).eq("id", sessionId);
       }
     }
@@ -232,6 +268,7 @@ async function processJob(sessionId: string) {
   }
 
   // Integration notifications — read settings, fire if conditions met
+  if (silent) return;
   try {
     await dispatchIntegrations(sessionId);
   } catch (_) { /* non-fatal */ }
@@ -422,9 +459,9 @@ Deno.serve(async () => {
 
   let processed = 0;
   for (const m of messages ?? []) {
-    const job = m.message as { sessionId: string };
+    const job = m.message as { sessionId: string; silent?: boolean };
     try {
-      await processJob(job.sessionId);
+      await processJob(job.sessionId, job.silent === true);
       await supabase.rpc("delete_analysis_job", { msg_id: m.msg_id });
       processed++;
     } catch (err) {

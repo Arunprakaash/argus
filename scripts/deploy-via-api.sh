@@ -10,16 +10,17 @@ cd "$(dirname "$0")/.."
 
 TOK="${SUPABASE_ACCESS_TOKEN:?set SUPABASE_ACCESS_TOKEN}"
 
-OPENAI_API_KEY=$(grep -E '^OPENAI_API_KEY=' .env.local | cut -d= -f2-)
-ANALYSIS_MODEL=$(grep -E '^ANALYSIS_MODEL=' .env.local | cut -d= -f2-)
-ANALYSIS_MODEL_HARD=$(grep -E '^ANALYSIS_MODEL_HARD=' .env.local | cut -d= -f2-)
-
+# Push every analysis secret that is set in .env.local (blank ones are skipped,
+# so a missing local value never overwrites a working remote one).
+PAYLOAD=$(node -e '
+const fs = require("fs");
+const env = Object.fromEntries(fs.readFileSync(".env.local", "utf8").split("\n")
+  .filter((l) => /^[A-Z_]+=/.test(l))
+  .map((l) => { const i = l.indexOf("="); return [l.slice(0, i), l.slice(i + 1).replace(/^["\x27]|["\x27]$/g, "")]; }));
+const names = ["LLM_API_KEY", "LLM_BASE_URL", "ANALYSIS_MODEL", "ANALYSIS_MODEL_HARD", "ANALYSIS_BATCH", "OPENAI_API_KEY"];
+console.log(JSON.stringify(names.filter((n) => env[n]).map((n) => ({ name: n, value: env[n] }))));
+')
 echo "==> Setting function secrets"
-PAYLOAD=$(K="$OPENAI_API_KEY" M="$ANALYSIS_MODEL" MH="$ANALYSIS_MODEL_HARD" node -e 'const e=process.env;console.log(JSON.stringify([
-        {name:"OPENAI_API_KEY",value:e.K},
-        {name:"ANALYSIS_MODEL",value:e.M},
-        {name:"ANALYSIS_MODEL_HARD",value:e.MH}
-      ]))')
 SECRET_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${API}/secrets" \
   -H "Authorization: Bearer ${TOK}" -H "Content-Type: application/json" -d "$PAYLOAD")
 [ "$SECRET_CODE" = "200" ] || [ "$SECRET_CODE" = "201" ] || { echo "secrets POST failed: HTTP $SECRET_CODE"; exit 1; }
