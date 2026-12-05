@@ -1,4 +1,5 @@
--- 14-day data retention: schedule daily purge of old sessions.
+-- Data retention: schedule daily purge of old sessions (window is the
+-- function's RETENTION_DAYS secret, default 90; originally 14).
 -- Invokes the `purge` Edge Function which deletes storage objects first,
 -- then deletes sessions rows (all child tables cascade automatically).
 --
