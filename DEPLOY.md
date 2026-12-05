@@ -89,7 +89,7 @@ Personal access tokens live at https://supabase.com/dashboard/account/tokens.
 | Function | Schedule (pg_cron) | Purpose |
 |----------|-------------------|---------|
 | `analyze` | `*/5 * * * *` | Drain analysis queue, run LLM analyses |
-| `purge`   | `0 2 * * *` (2 AM UTC) | Delete sessions >14 days + storage files |
+| `purge`   | `0 2 * * *` (2 AM UTC) | Delete sessions older than `RETENTION_DAYS` (default 90) + storage files. `verify_jwt=false`; checks the bearer against `CRON_SECRET` |
 
 ### Verify cron jobs in DB
 
