@@ -62,6 +62,7 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  // Run on everything except static assets and API routes.
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico).*)"],
+  // Run on everything except static assets, the app icon (the login page
+  // shows it before anyone signs in) and API routes.
+  matcher: ["/((?!api|_next/static|_next/image|favicon\\.ico|icon\\.svg).*)"],
 };

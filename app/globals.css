@@ -1466,6 +1466,8 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--focus
 /* ── Settings pages ───────────────────────────────────────── */
 .set-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .set-head h1 { margin: 0; }
+.int-head { align-items: flex-start; }
+.int-head .sub { margin: 4px 0 0; }
 .set-sec { margin-bottom: 32px; }
 .set-sec-h { font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 8px; }
 .set-form { display: flex; flex-direction: column; gap: 16px; max-width: 440px; }
