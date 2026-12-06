@@ -33,12 +33,16 @@ export type ToolDef<I extends z.ZodObject = z.ZodObject, O extends z.ZodObject =
 /** A defined tool with its schema types sealed in, so tools of different shapes share one list. */
 export type Tool = {
   name: string;
+  title: string;
+  description: string;
   permission: Permission;
   register: (server: McpServer, principal: Principal) => void;
 };
 
 export const defineTool = <I extends z.ZodObject, O extends z.ZodObject>(def: ToolDef<I, O>): Tool => ({
   name: def.name,
+  title: def.title,
+  description: def.description,
   permission: def.permission,
   register: (server, principal) => registerTool(server, def, principal),
 });

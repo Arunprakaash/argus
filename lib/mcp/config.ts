@@ -38,6 +38,9 @@ export const mcpConfig = {
   /** Clip long free text (agent/candidate lines, tool args) in summaries. */
   snippetChars: intEnv("MCP_SNIPPET_CHARS", 200),
 
+  /** Window for the per-app activity shown on the MCP page. */
+  activityDays: intEnv("MCP_ACTIVITY_DAYS", 30),
+
   cache: {
     listsMs: intEnv("MCP_LIST_TTL_MS", 3_600_000),
     resourceMs: intEnv("MCP_RESOURCE_TTL_MS", 60_000),
