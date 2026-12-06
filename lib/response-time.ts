@@ -44,7 +44,13 @@ export type Reply = {
 };
 
 export type Segment = { lane: "candidate" | "agent"; kind: "speaking" | "thinking" | "away"; from: number; to: number; text?: string };
-export type Marker = { at: number; kind: string; label: string; detail?: string };
+/** Event kinds on the timeline, in display order. */
+export const MARKER_KINDS = ["tool", "interruption", "flag", "vision", "room", "close"] as const;
+export type MarkerKind = (typeof MARKER_KINDS)[number];
+export const MARKER_NAME: Record<MarkerKind, string> = {
+  tool: "Tool call", interruption: "Interruption", flag: "Flag", vision: "Proctoring", room: "Room", close: "Session closed",
+};
+export type Marker = { at: number; kind: MarkerKind; label: string; detail?: string };
 
 export type Activity = {
   start: number;        // epoch s

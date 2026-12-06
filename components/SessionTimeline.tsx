@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { LocalTime } from "@/components/timezone";
-import { STAGES, latencyLevel, fmtSec, fmtClock, toolLabel, type Activity, type Marker } from "@/lib/response-time";
+import { STAGES, latencyLevel, fmtSec, fmtClock, toolLabel, MARKER_KINDS, MARKER_NAME, type Activity, type Marker } from "@/lib/response-time";
 import { useChartTip } from "./ChartTip";
 
 type LogEvent = { id: string | number; source: string; type: string; ts: string; summary?: string };
@@ -41,10 +41,6 @@ function Icon({ name, size = 12, stroke = 2.2 }: { name: string; size?: number; 
     </svg>
   );
 }
-const MARKER_KINDS = ["tool", "interruption", "flag", "vision", "room", "close"] as const;
-const MARKER_NAME: Record<string, string> = {
-  tool: "Tool call", interruption: "Interruption", flag: "Flag", vision: "Proctoring", room: "Room", close: "Session closed",
-};
 
 const LOG_GROUPS: { key: string; label: string; match: (t: string) => boolean; defaultOn: boolean }[] = [
   { key: "conv", label: "Conversation", match: (t) => t === "conversation_item_added", defaultOn: true },

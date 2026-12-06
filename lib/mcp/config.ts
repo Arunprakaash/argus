@@ -1,0 +1,45 @@
+import { env, intEnv } from "../env";
+import pkg from "../../package.json";
+
+// Every tunable the MCP server uses lives here; nothing else hardcodes them.
+
+export const MCP_PATH = "/api/mcp";
+
+export const mcpConfig = {
+  name: "argus",
+  title: "Argus",
+  version: pkg.version,
+
+  /** Canonical resource URI (RFC 8707): what tokens must be issued for. */
+  serverUrl: () => new URL(MCP_PATH, env.appUrl()),
+  appUrl: () => env.appUrl(),
+
+  /** Supabase Auth is the OAuth 2.1 authorization server. */
+  issuer: () => `${env.supabaseUrl()}/auth/v1`,
+  jwksUrl: () => new URL(`${env.supabaseUrl()}/auth/v1/.well-known/jwks.json`),
+  authServerMetadataUrl: () => `${env.supabaseUrl()}/.well-known/oauth-authorization-server/auth/v1`,
+
+  /** API keys are verified on every request, so they carry a short validity window. */
+  apiKeyValiditySec: intEnv("MCP_API_KEY_VALIDITY_SEC", 300),
+
+  rateLimitPerMinute: intEnv("MCP_RATE_LIMIT_PER_MIN", 120),
+
+  page: {
+    sessions: { default: intEnv("MCP_SESSIONS_PAGE", 20), max: 50 },
+    meaning: { default: 8, max: 20 },
+    transcript: { default: intEnv("MCP_TRANSCRIPT_PAGE", 80), max: 200 },
+    flags: { default: intEnv("MCP_FLAGS_PAGE", 30), max: 100 },
+  },
+
+  /** Clip long free text (agent/candidate lines, tool args) in summaries. */
+  snippetChars: intEnv("MCP_SNIPPET_CHARS", 200),
+
+  cache: {
+    listsMs: intEnv("MCP_LIST_TTL_MS", 3_600_000),
+    resourceMs: intEnv("MCP_RESOURCE_TTL_MS", 60_000),
+    liveResourceMs: intEnv("MCP_LIVE_RESOURCE_TTL_MS", 10_000),
+  },
+} as const;
+
+export const sessionUrl = (id: string, tab?: string) =>
+  `${env.appUrl()}/dashboard/sessions/${id}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`;
