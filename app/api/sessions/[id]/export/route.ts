@@ -3,6 +3,7 @@ import { callerForSession, isDenied } from "@/lib/api-auth";
 import { PERMISSIONS } from "@/lib/permissions";
 import { getSessionDetail } from "@/lib/data";
 import { fmtDuration, fmtDate } from "@/lib/format";
+import { noteText } from "@/lib/notes";
 import * as XLSX from "xlsx";
 
 export const runtime = "nodejs";
@@ -84,8 +85,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     // One row per note; replies carry their thread's number.
     const nRows: (string | number)[][] = [["Thread", "Author", "Created At", "Note", "Status"]];
     data.threads.forEach((t, i) => {
-      nRows.push([i + 1, t.author.name, fmtDate(t.createdAt), t.body, t.resolved ? `Resolved by ${t.resolved.by}` : "Open"]);
-      for (const r of t.replies) nRows.push([i + 1, r.author.name, fmtDate(r.createdAt), `↳ ${r.body}`, ""]);
+      nRows.push([i + 1, t.author.name, fmtDate(t.createdAt), noteText(t), t.resolved ? `Resolved by ${t.resolved.by}` : "Open"]);
+      for (const r of t.replies) nRows.push([i + 1, r.author.name, fmtDate(r.createdAt), `↳ ${noteText(r)}`, ""]);
     });
     const wsN = XLSX.utils.aoa_to_sheet(nRows);
     wsN["!cols"] = [{ wch: 7 }, { wch: 18 }, { wch: 20 }, { wch: 80 }, { wch: 22 }];

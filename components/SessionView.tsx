@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo } from "react";
 import { statusBadgeClass, severityClass, fmtDuration, titleCase } from "@/lib/format";
 import { useSetBreadcrumbTail } from "./breadcrumb-context";
 import NotesPanel, { type NoteViewer } from "./NotesPanel";
+import type { Mentionable } from "@/lib/mentions";
 import TranscriptReplayPanel from "./TranscriptReplayPanel";
 import { preconnectVideoOrigin } from "@/lib/video-preconnect";
 import ResponseTimePanel, { ResponseChip } from "./ResponseTimePanel";
@@ -246,9 +247,11 @@ function QuestionsPanel({
 export default function SessionView({
   data,
   viewer,
+  people,
 }: {
   data: any;
   viewer: NoteViewer;
+  people: Mentionable[];
 }) {
   const s = data.session;
   const coverage = data.analyses["coverage_recheck"]?.verdict;
@@ -584,6 +587,7 @@ export default function SessionView({
             sessionId={s.id}
             initial={data.threads ?? []}
             viewer={viewer}
+            people={people}
           />
         </aside>
       </div>

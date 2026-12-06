@@ -5,6 +5,7 @@ import { STAGE_KEYS } from "../response-time";
 import type { McpWorkspace } from "./auth";
 import { sessionUrl } from "./config";
 import { notFound } from "./errors";
+import { noteText } from "../notes";
 import { candidateName, clip, epochSec, replyStats, round, secondsFrom, speakerOf } from "./shape";
 
 // Loading and summarising one session, shared by get_session and the
@@ -86,10 +87,10 @@ export function toSessionSummary(ws: McpWorkspace, d: SessionDetail): SessionSum
     tools: [...toolCounts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count),
     notes: d.threads.map((t) => ({
       author: t.author.name,
-      note: clip(t.body, 1000),
+      note: clip(noteText(t), 1000),
       created_at: t.createdAt,
       resolved: t.resolved !== null,
-      replies: t.replies.map((r) => ({ author: r.author.name, note: clip(r.body, 1000), created_at: r.createdAt })),
+      replies: t.replies.map((r) => ({ author: r.author.name, note: clip(noteText(r), 1000), created_at: r.createdAt })),
     })),
     url: sessionUrl(ws.ref, String(s.id)),
   };

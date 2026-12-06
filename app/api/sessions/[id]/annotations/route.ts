@@ -1,7 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { loadThreads } from "@/lib/data";
+import { emailMentions, recordMentions } from "@/lib/mention-notify";
+import { mentionIds } from "@/lib/mentions";
 import { displayName } from "@/lib/people";
+import { workspacePeople } from "@/lib/people-db";
 import { NOTE_COLUMNS, type NoteRow } from "@/lib/notes";
 import { PERMISSIONS } from "@/lib/permissions";
 import { can, isDenied, sessionForApi, type WorkspaceAccess } from "@/lib/tenancy";
@@ -28,7 +31,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   return threadsResponse(id, r.ws);
 }
 
-/** Start a thread, or reply in one with `threadId`. */
+/** Start a thread, or reply in one with `threadId`. Mentioned people get an inbox item and an email. */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const r = await sessionForApi(id, PERMISSIONS.notesWrite);
@@ -40,19 +43,28 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (body.length > MAX_NOTE) return bad(`Keep it under ${MAX_NOTE} characters.`);
   if (threadId !== undefined && typeof threadId !== "string") return bad("Unknown thread.");
 
-  const { error } = await db().from("annotations").insert({
+  // Only people who can open this workspace can be mentioned.
+  const mentioned = mentionIds(body);
+  const people = mentioned.length ? await workspacePeople(r.ws) : new Map();
+  const notify = mentioned.filter((uid) => people.has(uid));
+
+  const { data: row, error } = await db().from("annotations").insert({
     session_id: id,
     workspace_id: r.ws.id,
     parent_id: threadId ?? null,
     note: body,
     author: displayName(r.viewer),
     author_id: r.viewer.id,
-  });
+  }).select("id").single();
   if (error) {
     if (error.code === "23503") return bad("That thread no longer exists.", 404); // not a note on this session
     if (error.code === "23514") return bad(error.message); // one-level trigger: replying to a reply
     return bad(error.message, 500);
   }
+
+  const noteId = row.id as string;
+  const userIds = await recordMentions({ id: noteId, workspaceId: r.ws.id, authorId: r.viewer.id }, notify);
+  after(() => emailMentions({ userIds, people, actor: displayName(r.viewer), body, sessionId: id, noteId, ws: r.ws }));
   return threadsResponse(id, r.ws);
 }
 

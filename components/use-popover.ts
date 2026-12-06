@@ -22,3 +22,13 @@ export function usePopover<T extends HTMLElement = HTMLDivElement>() {
   }, [open]);
   return { open, setOpen, toggle: () => setOpen((o) => !o), close: () => setOpen(false), ref };
 }
+
+/**
+ * Where a sidebar menu opens: just right of the sidebar, bottom-aligned with
+ * its button. Use with position: fixed (the sidebar scrolls and would clip it).
+ */
+export function besideSidebar(button: HTMLElement): { left: number; bottom: number } {
+  const r = button.getBoundingClientRect();
+  const edge = button.closest("aside")?.getBoundingClientRect().right ?? r.right;
+  return { left: edge + 6, bottom: window.innerHeight - r.bottom };
+}

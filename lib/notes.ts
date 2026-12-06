@@ -1,9 +1,20 @@
 // Session notes are threads: a top-level note plus a flat list of replies
-// (one level, see supabase/migrations/0021_note_threads.sql).
+// (one level, see supabase/migrations/0021_note_threads.sql). Notes can
+// @mention people (lib/mentions.ts).
+
+import { mentionIds, mentionText } from "./mentions";
 
 export type NoteAuthor = { id: string | null; name: string; avatarUrl: string | null };
 
-export type Note = { id: string; body: string; author: NoteAuthor; createdAt: string };
+export type Note = {
+  id: string;
+  /** Raw text; mentions are <@user-id> tokens. */
+  body: string;
+  /** Current names of the people the body mentions, by id. */
+  mentions: Record<string, string>;
+  author: NoteAuthor;
+  createdAt: string;
+};
 
 export type NoteThread = Note & {
   replies: Note[];
@@ -32,7 +43,11 @@ export function toThreads(rows: NoteRow[], people: Map<string, Person>, nameOf: 
     const p = r.author_id ? people.get(r.author_id) : undefined;
     return { id: r.author_id, name: p ? nameOf(p) : r.author || "QA", avatarUrl: p?.avatarUrl ?? null };
   };
-  const note = (r: NoteRow): Note => ({ id: r.id, body: r.note, author: author(r), createdAt: r.created_at });
+  const mentions = (body: string) => Object.fromEntries(mentionIds(body).flatMap((id) => {
+    const p = people.get(id);
+    return p ? [[id, nameOf(p)]] : [];
+  }));
+  const note = (r: NoteRow): Note => ({ id: r.id, body: r.note, mentions: mentions(r.note), author: author(r), createdAt: r.created_at });
   const byTime = (a: { created_at: string }, b: { created_at: string }) => a.created_at.localeCompare(b.created_at);
 
   const replies = new Map<string, NoteRow[]>();
@@ -51,6 +66,9 @@ export function toThreads(rows: NoteRow[], people: Map<string, Person>, nameOf: 
     });
 }
 
-/** People a set of rows mentions as authors or resolvers. */
+/** People a set of rows refers to: authors, resolvers and @mentions. */
 export const notePeopleIds = (rows: NoteRow[]) =>
-  [...new Set(rows.flatMap((r) => [r.author_id, r.resolved_by]).filter((x): x is string => !!x))];
+  [...new Set(rows.flatMap((r) => [r.author_id, r.resolved_by, ...mentionIds(r.note)]).filter((x): x is string => !!x))];
+
+/** A note as plain text, mentions written as "@Name". */
+export const noteText = (n: Pick<Note, "body" | "mentions">) => mentionText(n.body, (id) => n.mentions[id]);

@@ -64,12 +64,12 @@ a { color: inherit; text-decoration: none; }
   display: flex; flex-direction: column; overflow-y: auto;
 }
 .nav { padding: 10px 8px; display: flex; flex-direction: column; gap: 2px; }
-.nav a { display: flex; align-items: center; gap: 9px; padding: 8px 10px; color: var(--muted); font-weight: 500; white-space: nowrap; }
-.nav a svg { flex-shrink: 0; color: var(--muted-2); }
-.nav a:hover { background: var(--panel-2); color: var(--text); }
-.nav a:hover svg { color: var(--muted); }
-.nav a.active { background: var(--panel-2); color: var(--text); font-weight: 500; }
-.nav a.active svg { color: var(--text); }
+.nav a, .nav-btn { display: flex; align-items: center; gap: 9px; padding: 8px 10px; color: var(--muted); font-weight: 500; white-space: nowrap; }
+.nav a svg, .nav-btn svg { flex-shrink: 0; color: var(--muted-2); }
+.nav a:hover, .nav-btn:hover { background: var(--panel-2); color: var(--text); }
+.nav a:hover svg, .nav-btn:hover svg { color: var(--muted); }
+.nav a.active, .nav-btn.active { background: var(--panel-2); color: var(--text); font-weight: 500; }
+.nav a.active svg, .nav-btn.active svg { color: var(--text); }
 .side-head { height: 48px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 9px 0 16px; border-bottom: 1px solid var(--border); }
 .sidebar.peek .side-head { height: 38px; margin-bottom: 6px; justify-content: flex-start; gap: 10px; padding: 0 9px; border-bottom: 0; }
 .sidebar.hidden { display: none; }
@@ -1443,3 +1443,29 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--accen
 .auth-card .btn { justify-content: center; padding: .65rem; }
 .auth-or { display: flex; align-items: center; gap: 10px; color: var(--muted-2); font-size: 12px; }
 .auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+
+/* Sidebar inbox (components/Inbox.tsx) */
+.nav-btn { width: 100%; border: 0; background: none; font: inherit; font-size: inherit; text-align: left; cursor: pointer; }
+.nav-count { margin-left: auto; min-width: 18px; padding: 0 5px; height: 18px; display: inline-flex; align-items: center; justify-content: center; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 600; }
+.inbox { width: 360px; padding-bottom: 0; }
+.inbox .pop-h { text-transform: none; letter-spacing: 0; font-size: 12px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.inbox-empty { padding: 22px 12px; text-align: center; font-size: 13px; color: var(--muted-2); }
+.inbox-list { max-height: min(460px, 70vh); overflow-y: auto; }
+.inbox-item { width: 100%; display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--border); background: none; font: inherit; text-align: left; color: var(--text); cursor: pointer; position: relative; }
+.inbox-item:last-child { border-bottom: 0; }
+.inbox-item:hover { background: var(--panel-2); }
+.inbox-item.unread::before { content: ""; position: absolute; left: 4px; top: 18px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.inbox-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.inbox-meta { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inbox-meta b { color: var(--text); font-weight: 600; }
+.inbox-text { font-size: 13px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.inbox-item:not(.unread) .inbox-text { color: var(--muted); }
+
+/* @mentions in notes */
+.mention { color: var(--accent); font-weight: 600; }
+.mention.me { background: color-mix(in srgb, var(--accent) 16%, transparent); padding: 0 2px; }
+.mention-list { position: fixed; max-height: 240px; overflow-y: auto; }
+.mention-list .pop-item { font-size: 13px; }
+.mention-email { font-size: 11px; color: var(--muted-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45%; }
+.nt-focus { animation: nt-focus 2.4s ease-out; }
+@keyframes nt-focus { 0%, 40% { background: color-mix(in srgb, var(--accent) 14%, transparent); } 100% { background: transparent; } }
