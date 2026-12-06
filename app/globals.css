@@ -1528,10 +1528,34 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--focus
 .auth { min-height: 100vh; display: grid; grid-template-columns: minmax(320px, 5fr) 7fr; background: var(--bg); }
 .auth-brand { display: flex; flex-direction: column; justify-content: space-between; gap: 32px; padding: 36px 40px; background: var(--brand); color: var(--on-brand); }
 .auth-logo { display: inline-flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
-.auth-pitch h2 { margin: 0 0 18px; max-width: 16ch; font-size: 30px; line-height: 1.15; font-weight: 650; letter-spacing: -.02em; }
-.auth-pitch ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; max-width: 34ch; }
-.auth-pitch li { position: relative; padding-left: 18px; font-size: 14px; line-height: 1.5; color: var(--on-brand-muted); }
-.auth-pitch li::before { content: ""; position: absolute; left: 0; top: .6em; width: 6px; height: 6px; border-radius: 50%; background: var(--on-brand-muted); }
+/* The brand panel's illustration (components/AuthIllustration.tsx): a light
+   "product" scene on the brand colour, so it uses the fixed palette, not theme roles. */
+.auth-art { display: flex; justify-content: center; }
+.auth-ill { display: block; width: 100%; max-width: 460px; height: auto; overflow: visible; }
+.auth-ill .link { fill: none; stroke: var(--teal-300); stroke-width: 1.5; stroke-dasharray: 3 6; stroke-linecap: round; }
+.auth-ill .window { fill: var(--ink-25); }
+.auth-ill .chrome { fill: var(--teal-100); }
+.auth-ill .chrome-bar { fill: var(--ink-150); }
+.auth-ill .tile-candidate { fill: var(--teal-100); }
+.auth-ill .tile-agent { fill: var(--mint-100); }
+.auth-ill .person-head { fill: var(--teal-800); }
+.auth-ill .person-body { fill: var(--teal-600); }
+.auth-ill .bot-head { fill: var(--teal-800); }
+.auth-ill .bot-body { fill: var(--teal-700); }
+.auth-ill .bot-antenna { stroke: var(--teal-800); stroke-width: 3; stroke-linecap: round; }
+.auth-ill .bot-light { fill: var(--mint-500); }
+.auth-ill .bot-eye { fill: var(--mint-300); }
+.auth-ill .bot-mouth { stroke: var(--mint-300); stroke-width: 2.5; stroke-linecap: round; }
+.auth-ill .wave-candidate { fill: var(--teal-400); }
+.auth-ill .wave-agent { fill: var(--mint-500); }
+.auth-ill .badge-halo { fill: var(--ink-0); opacity: .1; }
+.auth-ill .badge, .auth-ill .chip { fill: var(--ink-0); }
+.auth-ill .badge-mark { color: var(--teal-800); }
+.auth-ill .chip-ok { fill: var(--mint-50); }
+.auth-ill .chip-ok-icon { fill: none; stroke: var(--mint-700); stroke-width: 1.7; stroke-linecap: round; }
+.auth-ill .chip-flag { fill: color-mix(in srgb, var(--warning) 16%, var(--ink-0)); }
+.auth-ill .chip-flag-icon { fill: none; stroke: var(--warning); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.auth-ill .chip-text { font-size: 12px; font-weight: 600; fill: var(--teal-800); }
 .auth-brand-foot { margin: 0; font-size: 12px; color: var(--on-brand-muted); }
 .auth-main { display: flex; align-items: center; justify-content: center; padding: 48px 24px; }
 .auth-panel { width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 16px; }
@@ -1558,7 +1582,7 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--focus
 @media (max-width: 820px) {
   .auth { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .auth-brand { padding: 18px 20px; }
-  .auth-pitch, .auth-brand-foot { display: none; }
+  .auth-art, .auth-brand-foot { display: none; }
   .auth-main { align-items: flex-start; padding: 36px 16px; }
 }
 
