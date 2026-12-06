@@ -1,5 +1,6 @@
 "use server";
 
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { orgForAction, envCredentialsWorkspace } from "@/lib/tenancy";
@@ -7,6 +8,7 @@ import { displayName } from "@/lib/people";
 import { slugProblem } from "@/lib/slug";
 import { ORG_PERMISSIONS, isOrgRole, isWorkspaceRole, type OrgRole, type WorkspaceRole } from "@/lib/permissions";
 import { inviteUrl, isEmail, newInviteToken, normalizeEmail, sendInviteEmail } from "@/lib/invitations";
+import { ORG_LOGO, isLogoType, isLogoUrl } from "@/lib/org-logo";
 
 // Org settings mutations. Every action re-checks the caller's org permission;
 // the database enforces the rest (one owner minimum, grants inside the org).
@@ -47,6 +49,49 @@ export async function updateOrg(orgId: string, input: { name: string; slug: stri
   if (error) return fail(dbError(error));
   refresh();
   return { ok: true, slug };
+}
+
+/** Storage path of a logo we host, or null for a pasted URL. */
+function hostedLogoPath(url: string | null): string | null {
+  if (!url) return null;
+  const prefix = db().storage.from(ORG_LOGO.bucket).getPublicUrl("").data.publicUrl;
+  return url.startsWith(prefix) ? url.slice(prefix.length).replace(/^\//, "") : null;
+}
+
+/** Point the org at a new logo (or none) and delete the old hosted file. */
+async function replaceLogo(orgId: string, url: string | null): Promise<ActionResult<{ url: string | null }>> {
+  const { data: before } = await db().from("organizations").select("logo_url").eq("id", orgId).maybeSingle();
+  const { error } = await db().from("organizations").update({ logo_url: url }).eq("id", orgId);
+  if (error) return fail(dbError(error));
+  const old = hostedLogoPath((before?.logo_url as string | null) ?? null);
+  if (old && old !== hostedLogoPath(url)) await db().storage.from(ORG_LOGO.bucket).remove([old]);
+  refresh();
+  return { ok: true, url };
+}
+
+export async function uploadOrgLogo(orgId: string, form: FormData): Promise<ActionResult<{ url: string | null }>> {
+  const r = await orgForAction(orgId, ORG_PERMISSIONS.manage);
+  if ("error" in r) return fail(r.error);
+  const file = form.get("file");
+  if (!(file instanceof File) || !file.size) return fail("Choose an image.");
+  if (!isLogoType(file.type)) return fail("Use a PNG, JPEG, WebP, GIF or SVG.");
+  if (file.size > ORG_LOGO.maxBytes) return fail(`Keep it under ${ORG_LOGO.maxBytes / 1024} KB.`);
+
+  const ext = file.type === "image/svg+xml" ? "svg" : file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1];
+  const path = `${orgId}/${randomUUID()}.${ext}`;
+  const bucket = db().storage.from(ORG_LOGO.bucket);
+  const { error } = await bucket.upload(path, file, { contentType: file.type, cacheControl: "31536000" });
+  if (error) return fail("Upload failed. Try again.");
+  return replaceLogo(orgId, bucket.getPublicUrl(path).data.publicUrl);
+}
+
+/** Use a pasted image URL, or null to remove the logo. */
+export async function setOrgLogoUrl(orgId: string, url: string | null): Promise<ActionResult<{ url: string | null }>> {
+  const r = await orgForAction(orgId, ORG_PERMISSIONS.manage);
+  if ("error" in r) return fail(r.error);
+  const clean = url?.trim() || null;
+  if (clean && !isLogoUrl(clean)) return fail("Use an https:// image link.");
+  return replaceLogo(orgId, clean);
 }
 
 export async function deleteOrg(orgId: string, confirmSlug: string): Promise<ActionResult> {

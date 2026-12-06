@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { CheckIcon, ChevronsIcon, GearIcon, PlusIcon } from "./icons";
+import OrgLogo from "./OrgLogo";
 import { usePopover } from "./use-popover";
 
 export type SwitcherOrg = {
   slug: string;
   name: string;
+  logoUrl: string | null;
   settings: string;
   workspaces: { slug: string; name: string; path: string }[];
 };
@@ -20,7 +22,7 @@ export default function WorkspaceSwitcher({ orgs, current }: { orgs: SwitcherOrg
   return (
     <div className="wsw" ref={ref}>
       <button type="button" className="wsw-btn" onClick={toggle} aria-haspopup="menu" aria-expanded={open}>
-        <span className="wsw-av" aria-hidden>{(org?.name ?? "?").slice(0, 1).toUpperCase()}</span>
+        <OrgLogo name={org?.name ?? "?"} url={org?.logoUrl ?? null} />
         <span className="wsw-t">
           <span className="wsw-org">{org?.name ?? "Argus"}</span>
           <span className="wsw-ws">{ws?.name ?? "Settings"}</span>

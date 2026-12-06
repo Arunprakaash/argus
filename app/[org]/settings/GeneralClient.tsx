@@ -1,11 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import OrgLogo from "@/components/OrgLogo";
+import { ORG_LOGO } from "@/lib/org-logo";
 import { slugify } from "@/lib/slug";
-import { deleteOrg, removeMember, updateOrg } from "./actions";
+import { deleteOrg, removeMember, setOrgLogoUrl, updateOrg, uploadOrgLogo } from "./actions";
 
-type Org = { id: string; name: string; slug: string };
+type Org = { id: string; name: string; slug: string; logoUrl: string | null };
 type Msg = { err: boolean; text: string } | null;
 
 export default function GeneralClient({ org, viewerId, canManage, canDelete }: { org: Org; viewerId: string; canManage: boolean; canDelete: boolean }) {
@@ -48,6 +50,7 @@ export default function GeneralClient({ org, viewerId, canManage, canDelete }: {
   return (
     <>
       <form className="set-form set-sec" onSubmit={save}>
+        <LogoField org={org} canManage={canManage} />
         <label className="field-group">
           <span className="field-label">Name</span>
           <input className="inp" value={name} disabled={!canManage} maxLength={80} onChange={(e) => setName(e.target.value)} />
@@ -94,5 +97,64 @@ export default function GeneralClient({ org, viewerId, canManage, canDelete }: {
         {dangerErr && <p className="set-msg err">{dangerErr}</p>}
       </section>
     </>
+  );
+}
+
+/** Upload an image or paste a link; changes apply right away. */
+function LogoField({ org, canManage }: { org: Org; canManage: boolean }) {
+  const router = useRouter();
+  const file = useRef<HTMLInputElement>(null);
+  const [linking, setLinking] = useState(false);
+  const [link, setLink] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function apply(run: () => Promise<{ ok: true } | { ok: false; error: string }>) {
+    setBusy(true);
+    setErr(null);
+    const r = await run();
+    setBusy(false);
+    if (!r.ok) return setErr(r.error);
+    setLinking(false);
+    setLink("");
+    router.refresh();
+  }
+
+  function upload(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = "";
+    if (!f) return;
+    const form = new FormData();
+    form.set("file", f);
+    apply(() => uploadOrgLogo(org.id, form));
+  }
+
+  return (
+    <div className="field-group">
+      <span className="field-label">Logo</span>
+      <div className="logo-field">
+        <OrgLogo name={org.name} url={org.logoUrl} size="lg" />
+        {canManage && (linking ? (
+          <div className="logo-acts" style={{ flex: 1 }}>
+            <input className="inp" type="url" autoFocus placeholder="https://…/logo.png" value={link} style={{ flex: 1, minWidth: 200 }}
+              onChange={(e) => setLink(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") { e.preventDefault(); if (link.trim()) apply(() => setOrgLogoUrl(org.id, link)); }
+                if (e.key === "Escape") setLinking(false);
+              }} />
+            <button type="button" className="btn btn-primary" disabled={busy || !link.trim()} onClick={() => apply(() => setOrgLogoUrl(org.id, link))}>Save</button>
+            <button type="button" className="btn" onClick={() => { setLinking(false); setErr(null); }}>Cancel</button>
+          </div>
+        ) : (
+          <div className="logo-acts">
+            <button type="button" className="btn" disabled={busy} onClick={() => file.current?.click()}>{busy ? "Saving…" : "Upload"}</button>
+            <button type="button" className="btn" disabled={busy} onClick={() => setLinking(true)}>Use link</button>
+            {org.logoUrl && <button type="button" className="btn btn-danger" disabled={busy} onClick={() => apply(() => setOrgLogoUrl(org.id, null))}>Remove</button>}
+            <input ref={file} type="file" accept={ORG_LOGO.accept} hidden onChange={upload} />
+          </div>
+        ))}
+      </div>
+      {err && <span className="set-msg err">{err}</span>}
+    </div>
   );
 }
