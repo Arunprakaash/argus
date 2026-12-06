@@ -1209,7 +1209,6 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--accen
 }
 
 /* ── MCP ──────────────────────────────────────────────────── */
-.mcp-top { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
 .mcp-h { display: flex; align-items: baseline; gap: 8px; font-size: 15px; font-weight: 700; margin: 26px 0 10px; }
 .mcp-h > span { font-size: 12px; font-weight: 500; color: var(--muted-2); }
 .mcp-hero { padding: 16px; display: flex; flex-direction: column; gap: 14px; }
