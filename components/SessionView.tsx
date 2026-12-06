@@ -582,7 +582,7 @@ export default function SessionView({
         <aside className="detail-notes">
           <NotesPanel
             sessionId={s.id}
-            initial={data.annotations ?? []}
+            initial={data.threads ?? []}
             viewer={viewer}
           />
         </aside>

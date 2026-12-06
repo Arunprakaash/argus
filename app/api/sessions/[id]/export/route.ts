@@ -80,13 +80,15 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   XLSX.utils.book_append_sheet(wb, wsTx, "Transcript");
 
   // ── Sheet 5: Notes ──────────────────────────────────────────────
-  if (data.annotations?.length) {
-    const nRows = [["#", "Author", "Created At", "Note"]];
-    (data.annotations as any[]).forEach((n, i) => {
-      nRows.push([(i + 1) as any, n.author ?? "", fmtDate(n.created_at), n.note]);
+  if (data.threads.length) {
+    // One row per note; replies carry their thread's number.
+    const nRows: (string | number)[][] = [["Thread", "Author", "Created At", "Note", "Status"]];
+    data.threads.forEach((t, i) => {
+      nRows.push([i + 1, t.author.name, fmtDate(t.createdAt), t.body, t.resolved ? `Resolved by ${t.resolved.by}` : "Open"]);
+      for (const r of t.replies) nRows.push([i + 1, r.author.name, fmtDate(r.createdAt), `↳ ${r.body}`, ""]);
     });
     const wsN = XLSX.utils.aoa_to_sheet(nRows);
-    wsN["!cols"] = [{ wch: 4 }, { wch: 18 }, { wch: 20 }, { wch: 80 }];
+    wsN["!cols"] = [{ wch: 7 }, { wch: 18 }, { wch: 20 }, { wch: 80 }, { wch: 22 }];
     XLSX.utils.book_append_sheet(wb, wsN, "Notes");
   }
 

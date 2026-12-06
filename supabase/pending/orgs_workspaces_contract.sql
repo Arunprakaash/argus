@@ -1,4 +1,4 @@
--- 0021: organizations and workspaces (contract step).
+-- Organizations and workspaces (contract step). Number it when it moves.
 --
 -- NOT a migration yet. Move it to supabase/migrations/ only after the code that
 -- writes workspace_id everywhere (feat/orgs-workspaces) is live in production

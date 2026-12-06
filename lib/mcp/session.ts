@@ -84,10 +84,12 @@ export function toSessionSummary(ws: McpWorkspace, d: SessionDetail): SessionSum
     flags: (d.flags as { type: string; ts: string | null }[]).map((f) => ({ type: f.type, t: secondsFrom(start, f.ts) })),
     response_time: replyStats(d.activity.replies),
     tools: [...toolCounts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count),
-    notes: (d.annotations as { author: string | null; note: string; created_at: string }[]).map((n) => ({
-      author: n.author,
-      note: clip(n.note, 1000),
-      created_at: n.created_at,
+    notes: d.threads.map((t) => ({
+      author: t.author.name,
+      note: clip(t.body, 1000),
+      created_at: t.createdAt,
+      resolved: t.resolved !== null,
+      replies: t.replies.map((r) => ({ author: r.author.name, note: clip(r.body, 1000), created_at: r.createdAt })),
     })),
     url: sessionUrl(ws.ref, String(s.id)),
   };

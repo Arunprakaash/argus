@@ -1,40 +1,95 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { loadThreads } from "@/lib/data";
 import { displayName } from "@/lib/people";
+import { NOTE_COLUMNS, type NoteRow } from "@/lib/notes";
 import { PERMISSIONS } from "@/lib/permissions";
-import { can, isDenied, sessionForApi } from "@/lib/tenancy";
+import { can, isDenied, sessionForApi, type WorkspaceAccess } from "@/lib/tenancy";
+
+// Session notes as threads. Every change answers with the session's threads,
+// so the panel shows what's stored (including other people's replies).
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const MAX_NOTE = 5000;
+const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
+
+async function threadsResponse(sessionId: string, ws: WorkspaceAccess) {
+  const { data, error } = await db().from("annotations").select(NOTE_COLUMNS).eq("session_id", sessionId).eq("workspace_id", ws.id);
+  if (error) return bad(error.message, 500);
+  return NextResponse.json({ threads: await loadThreads((data ?? []) as NoteRow[]) });
+}
+
+export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const r = await sessionForApi(id, PERMISSIONS.sessionsRead);
+  if (isDenied(r)) return r;
+  return threadsResponse(id, r.ws);
+}
+
+/** Start a thread, or reply in one with `threadId`. */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const r = await sessionForApi(id, PERMISSIONS.notesWrite);
   if (isDenied(r)) return r;
 
-  const { note } = await req.json();
-  if (typeof note !== "string" || !note.trim()) return NextResponse.json({ error: "note required" }, { status: 400 });
+  const { note, threadId } = (await req.json().catch(() => ({}))) as { note?: unknown; threadId?: unknown };
+  const body = typeof note === "string" ? note.trim() : "";
+  if (!body) return bad("Write something first.");
+  if (body.length > MAX_NOTE) return bad(`Keep it under ${MAX_NOTE} characters.`);
+  if (threadId !== undefined && typeof threadId !== "string") return bad("Unknown thread.");
+
+  const { error } = await db().from("annotations").insert({
+    session_id: id,
+    workspace_id: r.ws.id,
+    parent_id: threadId ?? null,
+    note: body,
+    author: displayName(r.viewer),
+    author_id: r.viewer.id,
+  });
+  if (error) {
+    if (error.code === "23503") return bad("That thread no longer exists.", 404); // not a note on this session
+    if (error.code === "23514") return bad(error.message); // one-level trigger: replying to a reply
+    return bad(error.message, 500);
+  }
+  return threadsResponse(id, r.ws);
+}
+
+/** Resolve or reopen a thread. */
+export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const r = await sessionForApi(id, PERMISSIONS.notesWrite);
+  if (isDenied(r)) return r;
+
+  const { threadId, resolved } = (await req.json().catch(() => ({}))) as { threadId?: unknown; resolved?: unknown };
+  if (typeof threadId !== "string" || typeof resolved !== "boolean") return bad("threadId and resolved required");
 
   const { data, error } = await db()
     .from("annotations")
-    .insert({ session_id: id, workspace_id: r.ws.id, note: note.trim(), author: displayName(r.viewer), author_id: r.viewer.id })
-    .select("id, note, author, author_id, created_at")
-    .single();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json(data);
+    .update(resolved ? { resolved_at: new Date().toISOString(), resolved_by: r.viewer.id } : { resolved_at: null, resolved_by: null })
+    .eq("id", threadId)
+    .eq("session_id", id)
+    .eq("workspace_id", r.ws.id)
+    .is("parent_id", null)
+    .select("id");
+  if (error) return bad(error.message, 500);
+  if (!data?.length) return bad("That thread no longer exists.", 404);
+  return threadsResponse(id, r.ws);
 }
 
-/** Authors delete their own notes; workspace admins can delete any. */
+/** Delete a note (a thread takes its replies with it). Authors delete their own; workspace admins any. */
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const r = await sessionForApi(id, PERMISSIONS.notesWrite);
   if (isDenied(r)) return r;
 
-  const { annotationId } = await req.json();
+  const { annotationId } = (await req.json().catch(() => ({}))) as { annotationId?: unknown };
+  if (typeof annotationId !== "string") return bad("annotationId required");
   let q = db().from("annotations").delete().eq("id", annotationId).eq("session_id", id).eq("workspace_id", r.ws.id);
   if (!can(r.ws, PERMISSIONS.workspaceManage)) q = q.eq("author_id", r.viewer.id);
   const { data, error } = await q.select("id");
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  if (!data?.length) return NextResponse.json({ error: "You can only delete your own notes." }, { status: 403 });
-  return NextResponse.json({ ok: true });
+  if (error) return bad(error.message, 500);
+  if (!data?.length) return bad("You can only delete your own notes.", 403);
+  return threadsResponse(id, r.ws);
 }

@@ -480,13 +480,33 @@ audio { width: 100%; margin-top: 4px; }
   flex-shrink: 0; padding: 12px 14px 14px; border-top: 1px solid var(--border); background: var(--panel);
 }
 .notes-compose-box { border: 1px solid var(--border-strong); background: var(--bg); }
-.note-row { padding: 14px 0; border-bottom: 1px solid var(--border); }
-.note-row:last-of-type { border-bottom: 0; }
-.note-meta { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+/* A thread: first note, flat replies, its own reply box */
+.nt { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.nt:last-of-type { border-bottom: 0; }
+.nt-meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.nt-av { width: 22px; height: 22px; flex-shrink: 0; border-radius: 50%; overflow: hidden; background: var(--panel-2); color: var(--muted); font-size: 10px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+.nt-av img { width: 100%; height: 100%; object-fit: cover; }
+.nt-note .note-body { padding-left: 30px; }
+.nt-note-sm .nt-av { width: 18px; height: 18px; font-size: 9px; }
+.nt-note-sm .note-body { padding-left: 26px; font-size: 13px; }
+.nt-acts { margin-left: auto; display: inline-flex; gap: 2px; opacity: 0; transition: opacity .12s ease; }
+.nt-note:hover .nt-acts, .nt-acts:focus-within { opacity: 1; }
+@media (hover: none) { .nt-acts { opacity: 1; } }
+.nt-act { display: inline-flex; padding: 4px; border: 0; background: none; color: var(--muted-2); cursor: pointer; }
+.nt-act:hover { color: var(--text); background: var(--panel-2); }
+.nt-act-del:hover { color: var(--rt-critical-ink); }
+.nt-replies { margin: 10px 0 0 10px; padding-left: 12px; border-left: 2px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.nt-reply { margin: 8px 0 0 30px; display: inline-flex; align-items: center; gap: 5px; border: 0; background: none; padding: 2px 0; font: inherit; font-size: 12px; font-weight: 500; color: var(--muted); cursor: pointer; }
+.nt-reply:hover { color: var(--text); }
+.nt-reply-box { margin: 10px 0 0 22px; }
+.nt-resolved { opacity: .75; }
+.nt-collapsed { width: 100%; display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 0; font: inherit; text-align: left; color: var(--muted); cursor: pointer; }
+.nt-collapsed:hover { color: var(--text); }
+.nt-collapsed-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.nt-resolved-by { margin: 6px 0 0 21px; font-size: 12px; color: var(--muted-2); }
+.nt-err { color: var(--rt-critical-ink); font-size: 13px; margin: 10px 0; }
 .note-author { font-size: 13px; font-weight: 600; color: var(--text); }
 .note-body { font-size: 14px; line-height: 1.6; white-space: pre-wrap; color: var(--text); }
-.note-del { margin-left: auto; background: none; border: none; cursor: pointer; color: var(--muted-2); font-size: 16px; line-height: 1; padding: 0 2px; }
-.note-del:hover { color: crimson; }
 .note-area {
   width: 100%; padding: .7rem .8rem; border: none; border-bottom: 1px solid var(--border-strong);
   font-size: 13px; font-family: inherit; color: var(--text); resize: vertical;

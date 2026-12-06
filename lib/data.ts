@@ -7,6 +7,9 @@ import { LIVE_IDLE_MS, liveCutoffIso } from "./live";
 import { periodStart } from "./tz";
 import { signInterviewRecording } from "./interview-recording";
 import type { WorkspaceId } from "./tenancy";
+import { peopleById } from "./people-db";
+import { displayName } from "./people";
+import { NOTE_COLUMNS, notePeopleIds, toThreads, type NoteRow, type NoteThread } from "./notes";
 
 // Server-side data access for the dashboard (service-role; RLS-bypassing).
 // Every function is scoped to one workspace; the WorkspaceId comes from an
@@ -222,12 +225,7 @@ export async function getSessionDetail(ws: WorkspaceId, id: string, opts: { medi
       .eq("workspace_id", ws)
       .eq("type", "function_tools_executed")
       .order("ts", { ascending: true }),
-    supabase
-      .from("annotations")
-      .select("id, note, author, author_id, created_at")
-      .eq("session_id", id)
-      .eq("workspace_id", ws)
-      .order("created_at", { ascending: true }),
+    supabase.from("annotations").select(NOTE_COLUMNS).eq("session_id", id).eq("workspace_id", ws),
   ]);
 
   const session = sessionRes.data;
@@ -270,9 +268,14 @@ export async function getSessionDetail(ws: WorkspaceId, id: string, opts: { medi
     }),
     timeline: (events.data ?? []).map((e: any) => ({ id: e.id, source: e.source, type: e.type, ts: e.ts, summary: eventSummary(e) })),
     toolEvents: toolEvents.data ?? [],
-    annotations: annotations.data ?? [],
+    threads: await loadThreads((annotations.data ?? []) as NoteRow[]),
     cost,
   };
+}
+
+/** Note rows → threads with current author names and avatars. */
+export async function loadThreads(rows: NoteRow[]): Promise<NoteThread[]> {
+  return toThreads(rows, await peopleById(notePeopleIds(rows)), displayName);
 }
 
 /** One-line human summary of a raw event for the event log. */

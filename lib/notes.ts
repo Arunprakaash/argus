@@ -1,0 +1,56 @@
+// Session notes are threads: a top-level note plus a flat list of replies
+// (one level, see supabase/migrations/0021_note_threads.sql).
+
+export type NoteAuthor = { id: string | null; name: string; avatarUrl: string | null };
+
+export type Note = { id: string; body: string; author: NoteAuthor; createdAt: string };
+
+export type NoteThread = Note & {
+  replies: Note[];
+  resolved: { at: string; by: string } | null;
+};
+
+export type NoteRow = {
+  id: string;
+  note: string;
+  author: string | null;
+  author_id: string | null;
+  parent_id: string | null;
+  resolved_at: string | null;
+  resolved_by: string | null;
+  created_at: string;
+};
+
+/** Columns a NoteRow needs. */
+export const NOTE_COLUMNS = "id, note, author, author_id, parent_id, resolved_at, resolved_by, created_at";
+
+type Person = { name: string | null; email: string; avatarUrl: string | null };
+
+/** Rows (any order) → threads oldest first, replies oldest first. */
+export function toThreads(rows: NoteRow[], people: Map<string, Person>, nameOf: (p: Person) => string): NoteThread[] {
+  const author = (r: NoteRow): NoteAuthor => {
+    const p = r.author_id ? people.get(r.author_id) : undefined;
+    return { id: r.author_id, name: p ? nameOf(p) : r.author || "QA", avatarUrl: p?.avatarUrl ?? null };
+  };
+  const note = (r: NoteRow): Note => ({ id: r.id, body: r.note, author: author(r), createdAt: r.created_at });
+  const byTime = (a: { created_at: string }, b: { created_at: string }) => a.created_at.localeCompare(b.created_at);
+
+  const replies = new Map<string, NoteRow[]>();
+  for (const r of rows) if (r.parent_id) replies.set(r.parent_id, [...(replies.get(r.parent_id) ?? []), r]);
+
+  return rows
+    .filter((r) => !r.parent_id)
+    .sort(byTime)
+    .map((r) => {
+      const by = r.resolved_by ? people.get(r.resolved_by) : undefined;
+      return {
+        ...note(r),
+        replies: (replies.get(r.id) ?? []).sort(byTime).map(note),
+        resolved: r.resolved_at ? { at: r.resolved_at, by: by ? nameOf(by) : "someone" } : null,
+      };
+    });
+}
+
+/** People a set of rows mentions as authors or resolvers. */
+export const notePeopleIds = (rows: NoteRow[]) =>
+  [...new Set(rows.flatMap((r) => [r.author_id, r.resolved_by]).filter((x): x is string => !!x))];

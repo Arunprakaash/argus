@@ -1,9 +1,10 @@
 import { db } from "./db";
 import { isOrgRole, isWorkspaceRole, type OrgRole, type WorkspaceRole } from "./permissions";
+import { peopleById, type Person } from "./people-db";
+
+export type { Person };
 
 // Reads for the org settings pages. Callers check org permissions first.
-
-export type Person = { id: string; email: string; name: string | null; avatarUrl: string | null };
 
 export type OrgMember = Person & {
   role: OrgRole;
@@ -24,18 +25,6 @@ export type PendingInvitation = {
   expired: boolean;
   grants: Record<string, WorkspaceRole>;
 };
-
-export async function peopleById(ids: string[]): Promise<Map<string, Person>> {
-  if (!ids.length) return new Map();
-  const { data, error } = await db().from("profiles").select("id, email, full_name, avatar_url").in("id", ids);
-  if (error) throw new Error(`peopleById: ${error.message}`);
-  return new Map((data ?? []).map((p) => [p.id as string, {
-    id: p.id as string,
-    email: (p.email as string | null) ?? "",
-    name: (p.full_name as string | null) ?? null,
-    avatarUrl: (p.avatar_url as string | null) ?? null,
-  }]));
-}
 
 export async function listOrgMembers(orgId: string): Promise<OrgMember[]> {
   const sb = db();
