@@ -75,8 +75,8 @@ export default function DashboardStrip({
         <Label tip={<CostTip llm={llmByModel} tts={ttsByModel} stt={sttStats} total={estimatedCostUsd} />} tipAlign="end">Estimated cost</Label>
         <div className="st-v">{fmtUsd(estimatedCostUsd)}</div>
       </div>
-      <Link className="stat-tile stat-link" href={responseHref ?? "/dashboard/performance"}>
-        <Label tip="Median time from the candidate finishing speaking to the agent replying. Click for the Performance page." tipAlign="end">Response time</Label>
+      <Link className="stat-tile stat-link" href={responseHref ?? "/dashboard/analytics"}>
+        <Label tip="Median time from the candidate finishing speaking to the agent replying. Click for Analytics." tipAlign="end">Response time</Label>
         <div className="st-v">{responseP50 != null ? `${responseP50.toFixed(1)} s` : "—"}</div>
         {responseP90 != null && <div className="st-s">Slowest 10%: {responseP90.toFixed(1)} s</div>}
       </Link>

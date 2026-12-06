@@ -49,7 +49,7 @@ export default async function SessionsPage({
         sttStats={stats.sttStats}
         responseP50={responseTime?.p50 ?? null}
         responseP90={responseTime?.p90 ?? null}
-        responseHref={`/dashboard/performance?period=${period ?? "all"}`}
+        responseHref={`/dashboard/analytics?period=${period ?? "all"}`}
       />
 
       <Suspense>

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import Breadcrumbs from "./Breadcrumbs";
 import SignOutButton from "./SignOutButton";
@@ -12,14 +13,34 @@ function NavLink({ href, label, children }: { href: string; label: string; child
   const pathname = usePathname();
   const active = href === "/dashboard" ? pathname === "/dashboard" || pathname.startsWith("/dashboard/sessions") : pathname.startsWith(href);
   return (
-    <Link href={href} className={active ? "active" : ""}>
+    <Link href={href} className={active ? "active" : ""} title={label} aria-label={label}>
       {children}
-      {label}
+      <span className="nav-l">{label}</span>
     </Link>
   );
 }
 
-export default function AppShell({ email, tz, children }: { email: string; tz: string; children: React.ReactNode }) {
+export default function AppShell({ email, tz, collapsed: initial = false, children }: { email: string; tz: string; collapsed?: boolean; children: React.ReactNode }) {
+  const [collapsed, setCollapsed] = useState(initial);
+  const toggle = () => setCollapsed((c) => {
+    const next = !c;
+    document.cookie = `argus_sidebar=${next ? "collapsed" : "open"}; path=/; max-age=31536000; samesite=lax`;
+    return next;
+  });
+
+  // "[" toggles the sidebar (ignored while typing).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if (e.key !== "[" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable) return;
+      e.preventDefault();
+      toggle();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   return (
     <TimeZoneProvider tz={tz}>
     <BreadcrumbProvider>
@@ -43,7 +64,7 @@ export default function AppShell({ email, tz, children }: { email: string; tz: s
         </header>
 
         <div className="below">
-          <aside className="sidebar">
+          <aside className={`sidebar${collapsed ? " collapsed" : ""}`}>
             <nav className="nav">
               <NavLink href="/dashboard" label="Sessions">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -51,9 +72,9 @@ export default function AppShell({ email, tz, children }: { email: string; tz: s
                   <line x1="3.5" y1="6" x2="3.51" y2="6" /><line x1="3.5" y1="12" x2="3.51" y2="12" /><line x1="3.5" y1="18" x2="3.51" y2="18" />
                 </svg>
               </NavLink>
-              <NavLink href="/dashboard/performance" label="Performance">
+              <NavLink href="/dashboard/analytics" label="Analytics">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M12 14l4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" />
+                  <path d="M3 3v18h18" /><path d="M7 16v-4" /><path d="M12 16V8" /><path d="M17 16v-7" />
                 </svg>
               </NavLink>
               <NavLink href="/dashboard/integrations" label="Integrations">
@@ -69,6 +90,20 @@ export default function AppShell({ email, tz, children }: { email: string; tz: s
                 </svg>
               </NavLink>
             </nav>
+            <button
+              type="button"
+              className="side-toggle"
+              onClick={toggle}
+              title={collapsed ? "Expand sidebar  [" : "Collapse sidebar  ["}
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!collapsed}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="3" width="18" height="18" rx="2" /><path d="M9 3v18" />
+                {collapsed ? <path d="M14 9l3 3-3 3" /> : <path d="M16 15l-3-3 3-3" />}
+              </svg>
+              <span className="nav-l">Collapse</span>
+            </button>
           </aside>
           <main className="content-wrap">{children}</main>
           <KeyboardShortcuts />
