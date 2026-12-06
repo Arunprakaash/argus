@@ -7,22 +7,18 @@ import { displayName } from "@/lib/people";
 import Avatar from "./Avatar";
 import ThemeToggle from "./ThemeToggle";
 import { ChevronsIcon, LogOutIcon } from "./icons";
-import { usePopover } from "./use-popover";
+import { besideSidebar, usePopover } from "./use-popover";
 
-export type AccountViewer = { email: string; name: string | null; avatarUrl: string | null };
+export type AccountViewer = { id: string; email: string; name: string | null; avatarUrl: string | null };
 
 /** The signed-in person at the bottom of the sidebar: theme and sign out. */
 export default function AccountMenu({ viewer }: { viewer: AccountViewer }) {
   const router = useRouter();
   const { open, setOpen, ref } = usePopover();
-  // Opens beside the sidebar, bottom-aligned with the button. Fixed, because
-  // the sidebar scrolls and would clip it.
   const [pos, setPos] = useState({ left: 0, bottom: 0 });
 
   function toggle(e: React.MouseEvent<HTMLButtonElement>) {
-    const r = e.currentTarget.getBoundingClientRect();
-    const edge = e.currentTarget.closest("aside")?.getBoundingClientRect().right ?? r.right;
-    setPos({ left: edge + 6, bottom: window.innerHeight - r.bottom });
+    setPos(besideSidebar(e.currentTarget));
     setOpen((o) => !o);
   }
 

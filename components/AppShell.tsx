@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import ArgusMark from "./ArgusMark";
 import Breadcrumbs, { type Crumbs } from "./Breadcrumbs";
 import AccountMenu, { type AccountViewer } from "./AccountMenu";
+import Inbox from "./Inbox";
 import KeyboardShortcuts from "./KeyboardShortcuts";
 import WorkspaceSwitcher, { type SwitcherOrg } from "./WorkspaceSwitcher";
 import { BreadcrumbProvider } from "./breadcrumb-context";
@@ -135,11 +136,10 @@ export default function AppShell({
             {nav.items.map((item) => <NavLink key={item.href} item={item} />)}
           </nav>
           <div className="side-foot">
-            {nav.footer.length > 0 && (
-              <nav className="nav">
-                {nav.footer.map((item) => <NavLink key={item.href} item={item} />)}
-              </nav>
-            )}
+            <nav className="nav">
+              <Inbox userId={viewer.id} />
+              {nav.footer.map((item) => <NavLink key={item.href} item={item} />)}
+            </nav>
             <AccountMenu viewer={viewer} />
           </div>
         </aside>
