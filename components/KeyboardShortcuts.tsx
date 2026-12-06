@@ -10,7 +10,7 @@ const SHORTCUTS = [
   { keys: ["Enter"], description: "Open selected session" },
   { keys: ["Esc"], description: "Back / clear" },
   { keys: ["1–6"], description: "Switch tab in session detail" },
-  { keys: ["["], description: "Collapse / expand sidebar" },
+  { keys: ["⌘B", "["], description: "Show / hide sidebar" },
 ];
 
 export default function KeyboardShortcuts() {

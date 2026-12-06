@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Breadcrumbs from "./Breadcrumbs";
 import SignOutButton from "./SignOutButton";
@@ -13,9 +13,9 @@ function NavLink({ href, label, children }: { href: string; label: string; child
   const pathname = usePathname();
   const active = href === "/dashboard" ? pathname === "/dashboard" || pathname.startsWith("/dashboard/sessions") : pathname.startsWith(href);
   return (
-    <Link href={href} className={active ? "active" : ""} title={label} aria-label={label}>
+    <Link href={href} className={active ? "active" : ""}>
       {children}
-      <span className="nav-l">{label}</span>
+      {label}
     </Link>
   );
 }
@@ -28,11 +28,28 @@ export default function AppShell({ email, tz, collapsed: initial = false, childr
     return next;
   });
 
-  // "[" toggles the sidebar (ignored while typing).
+  // While collapsed, hovering the toggle "peeks" the sidebar over the page;
+  // clicking the toggle pins it open again.
+  const [peek, setPeek] = useState(false);
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const openPeek = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    if (collapsed) setPeek(true);
+  };
+  const closePeek = () => {
+    if (closeTimer.current) clearTimeout(closeTimer.current);
+    closeTimer.current = setTimeout(() => setPeek(false), 180);
+  };
+  const pathname = usePathname();
+  useEffect(() => setPeek(false), [pathname, collapsed]);
+
+  // ⌘B / Ctrl+B or "[" toggles the sidebar (ignored while typing).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if (e.key !== "[" || e.metaKey || e.ctrlKey || e.altKey) return;
+      const combo = (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "b";
+      const bracket = e.key === "[" && !e.metaKey && !e.ctrlKey && !e.altKey;
+      if (!combo && !bracket) return;
       if (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable) return;
       e.preventDefault();
       toggle();
@@ -47,6 +64,21 @@ export default function AppShell({ email, tz, collapsed: initial = false, childr
       <div className="app">
         <header className="topbar">
           <div className="row">
+            <button
+              type="button"
+              className="side-toggle"
+              onClick={toggle}
+              onMouseEnter={openPeek}
+              onMouseLeave={closePeek}
+              aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
+              aria-expanded={!collapsed}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <rect x="3" y="3" width="18" height="18" rx="2" /><path d="M9 3v18" />
+              </svg>
+              <span className="side-tip" role="tooltip">{collapsed ? "Show" : "Hide"} <kbd>⌘B</kbd></span>
+            </button>
+            <span className="side-div" />
             <span className="brand-t" style={{ display: "flex", alignItems: "center", gap: 7 }}>
               <svg width="22" height="14" viewBox="0 0 32 20" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <polyline points="0,10 6,10 8,2 10,18 12,6 14,10 20,10" stroke="#1a3940" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
@@ -64,7 +96,12 @@ export default function AppShell({ email, tz, collapsed: initial = false, childr
         </header>
 
         <div className="below">
-          <aside className={`sidebar${collapsed ? " collapsed" : ""}`}>
+          <aside
+            className={`sidebar${collapsed ? (peek ? " peek" : " hidden") : ""}`}
+            onMouseEnter={peek ? openPeek : undefined}
+            onMouseLeave={peek ? closePeek : undefined}
+            aria-hidden={collapsed && !peek}
+          >
             <nav className="nav">
               <NavLink href="/dashboard" label="Sessions">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -90,20 +127,6 @@ export default function AppShell({ email, tz, collapsed: initial = false, childr
                 </svg>
               </NavLink>
             </nav>
-            <button
-              type="button"
-              className="side-toggle"
-              onClick={toggle}
-              title={collapsed ? "Expand sidebar  [" : "Collapse sidebar  ["}
-              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              aria-expanded={!collapsed}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="3" width="18" height="18" rx="2" /><path d="M9 3v18" />
-                {collapsed ? <path d="M14 9l3 3-3 3" /> : <path d="M16 15l-3-3 3-3" />}
-              </svg>
-              <span className="nav-l">Collapse</span>
-            </button>
           </aside>
           <main className="content-wrap">{children}</main>
           <KeyboardShortcuts />
