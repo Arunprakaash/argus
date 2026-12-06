@@ -4,6 +4,8 @@ import { LocalTime } from "@/components/timezone";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { fmtTimecode, titleCase } from "@/lib/format";
 import { FLAG_TOOL_TO_TYPE } from "@/lib/schema";
+import { ResponseChip } from "./ResponseTimePanel";
+import type { Reply } from "@/lib/response-time";
 
 type BBox = { x1: number; y1: number; x2: number; y2: number };
 type VisionDevice = { class?: string; confidence?: number; box?: BBox };
@@ -616,6 +618,7 @@ export default function TranscriptReplayPanel({
   startedAt,
   durationSec,
   flags = [],
+  replyByTurn,
 }: {
   sessionId: string;
   videoUrl: string;
@@ -625,6 +628,7 @@ export default function TranscriptReplayPanel({
   startedAt: string | null;
   durationSec?: number | null;
   flags?: ReplayFlag[];
+  replyByTurn?: Map<string, Reply>;
 }) {
   const merged = useMemo(() => mergeTranscript(transcript, toolEvents), [transcript, toolEvents]);
   const anchor = useMemo(() => anchorMs(startedAt, merged), [startedAt, merged]);
@@ -810,6 +814,7 @@ export default function TranscriptReplayPanel({
                     <div className="txt">{item.text}</div>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                       <div className="ts"><LocalTime iso={item.ts} /></div>
+                      {replyByTurn?.get(item.id) && <ResponseChip reply={replyByTurn.get(item.id)!} />}
                       {item.interrupted && (
                         <span style={{ fontSize: 10, color: "var(--muted)", letterSpacing: "0.04em", textTransform: "uppercase" }}>interrupted</span>
                       )}

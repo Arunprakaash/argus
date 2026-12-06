@@ -1,12 +1,15 @@
 "use client";
 
 import { LocalTime } from "@/components/timezone";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { statusBadgeClass, severityClass, fmtDuration, titleCase } from "@/lib/format";
 import { useSetBreadcrumbTail } from "./breadcrumb-context";
 import NotesPanel from "./NotesPanel";
 import TranscriptReplayPanel from "./TranscriptReplayPanel";
 import { preconnectVideoOrigin } from "@/lib/video-preconnect";
+import ResponseTimePanel, { ResponseChip } from "./ResponseTimePanel";
+import SessionTimeline from "./SessionTimeline";
+import { matchRepliesToTurns, type Reply } from "@/lib/response-time";
 
 
 function num(n: unknown): string {
@@ -35,7 +38,7 @@ const USAGE_TITLE: Record<string, string> = {
   interruption_usage: "Interruptions",
 };
 
-const TABS = ["Transcript", "Analysis", "Questions", "Usage", "Timeline"] as const;
+const TABS = ["Transcript", "Analysis", "Questions", "Usage", "Response time", "Timeline"] as const;
 
 const TOOL_LABELS: Record<string, string> = {
   handle_out_of_context:   "Out of context",
@@ -93,7 +96,7 @@ function ToolCallRow({ item }: { item: Extract<MergedItem, { _kind: "tool" }> })
   );
 }
 
-function TranscriptWithTools({ transcript, toolEvents }: { transcript: any[]; toolEvents: any[] }) {
+function TranscriptWithTools({ transcript, toolEvents, replyByTurn }: { transcript: any[]; toolEvents: any[]; replyByTurn?: Map<string, Reply> }) {
   const toolItems: Extract<MergedItem, { _kind: "tool" }>[] = [];
   let idx = 0;
   for (const ev of toolEvents) {
@@ -122,6 +125,7 @@ function TranscriptWithTools({ transcript, toolEvents }: { transcript: any[]; to
                 <div className="txt">{item.text}</div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <div className="ts"><LocalTime iso={item.ts} /></div>
+                  {replyByTurn?.get(item.id) && <ResponseChip reply={replyByTurn.get(item.id)!} />}
                   {item.interrupted && (
                     <span style={{ fontSize: 10, color: "var(--muted)", letterSpacing: "0.04em", textTransform: "uppercase" }}>interrupted</span>
                   )}
@@ -260,10 +264,20 @@ export default function SessionView({
   const coverageReady = coverage != null;
   const askedCount = coverageReady ? fixedQuestions.length - missing.length : 0;
 
+  const replies: Reply[] = data.activity?.replies ?? [];
+  const replyByTurn = useMemo(() => matchRepliesToTurns(data.transcript ?? [], replies), [data.transcript, replies]);
+
   useSetBreadcrumbTail(s.room_name);
   const [tab, setTab] = useState<(typeof TABS)[number]>("Transcript");
   const interviewVideoUrl = data.interviewVideoUrl ?? null;
   const videoExpiresInSec = data.interviewVideoExpiresInSec ?? 600;
+
+  // Deep link: ?tab=response-time (from the dashboard's slowest-sessions list)
+  useEffect(() => {
+    const want = new URLSearchParams(window.location.search).get("tab");
+    const match = TABS.find((t) => t.toLowerCase().replace(/\s+/g, "-") === want);
+    if (match) setTab(match);
+  }, []);
 
   useEffect(() => {
     if (!interviewVideoUrl) return;
@@ -356,9 +370,10 @@ export default function SessionView({
                 startedAt={s.started_at}
                 durationSec={s.duration_sec}
                 flags={data.flags ?? []}
+                replyByTurn={replyByTurn}
               />
             )
-            : <TranscriptWithTools transcript={data.transcript} toolEvents={data.toolEvents ?? []} />
+            : <TranscriptWithTools transcript={data.transcript} toolEvents={data.toolEvents ?? []} replyByTurn={replyByTurn} />
         )}
 
 
@@ -537,22 +552,14 @@ export default function SessionView({
           </div>
         )}
 
+        {/* ── Response time ──────────────────────────────────── */}
+        {tab === "Response time" && <ResponseTimePanel replies={replies} start={data.activity?.start} />}
+
         {/* ── Timeline ───────────────────────────────────────── */}
         {tab === "Timeline" && (
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th>Time</th><th>Source</th><th>Type</th></tr></thead>
-              <tbody>
-                {data.timeline.map((e: any) => (
-                  <tr key={e.id}>
-                    <td className="mono"><LocalTime iso={e.ts} /></td>
-                    <td><span className="badge gray">{e.source}</span></td>
-                    <td className="mono">{e.type}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          data.activity
+            ? <SessionTimeline activity={data.activity} events={data.timeline ?? []} />
+            : <div className="empty">No events.</div>
         )}
 
               </div>

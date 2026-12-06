@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import type { ModelUsageStat, TtsUsageStat, SttUsageStat } from "@/lib/data";
 import { fmtTokens, fmtUsd } from "@/lib/cost";
 
@@ -47,7 +48,7 @@ function CostTip({ llm, tts, stt, total }: { llm: ModelUsageStat[]; tts: TtsUsag
 
 function Label({ children, tip, tipAlign }: { children: string; tip?: React.ReactNode; tipAlign?: "start" | "end" }) {
   return (
-    <div className="st-l" style={{ display: "flex", alignItems: "center", gap: 5 }}>
+    <div className="st-l" style={{ display: "flex", alignItems: "center", gap: 5, lineHeight: 1, minHeight: 17 }}>
       {children}
       {tip && <Tooltip tip={tip} align={tipAlign}><InfoIcon /></Tooltip>}
     </div>
@@ -56,11 +57,12 @@ function Label({ children, tip, tipAlign }: { children: string; tip?: React.Reac
 
 export default function DashboardStrip({
   total, completed, abandoned, withIssues, avgDuration,
-  estimatedCostUsd, llmByModel, ttsByModel, sttStats,
+  estimatedCostUsd, llmByModel, ttsByModel, sttStats, responseP50, responseP90, responseHref,
 }: {
   total: number; completed: number; abandoned: number; withIssues: number;
   avgDuration: string; estimatedCostUsd: number;
   llmByModel: ModelUsageStat[]; ttsByModel: TtsUsageStat[]; sttStats: SttUsageStat;
+  responseP50?: number | null; responseP90?: number | null; responseHref?: string;
 }) {
   return (
     <div className="stats-strip" style={{ marginBottom: 18 }}>
@@ -73,6 +75,11 @@ export default function DashboardStrip({
         <Label tip={<CostTip llm={llmByModel} tts={ttsByModel} stt={sttStats} total={estimatedCostUsd} />} tipAlign="end">Estimated cost</Label>
         <div className="st-v">{fmtUsd(estimatedCostUsd)}</div>
       </div>
+      <Link className="stat-tile stat-link" href={responseHref ?? "/dashboard/analytics"}>
+        <Label tip="Median time from the candidate finishing speaking to the agent replying. Click for Analytics." tipAlign="end">Response time</Label>
+        <div className="st-v">{responseP50 != null ? `${responseP50.toFixed(1)} s` : "—"}</div>
+        {responseP90 != null && <div className="st-s">Slowest 10%: {responseP90.toFixed(1)} s</div>}
+      </Link>
     </div>
   );
 }

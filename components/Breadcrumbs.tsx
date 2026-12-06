@@ -10,6 +10,7 @@ export default function Breadcrumbs() {
   const onSessionDetail = /^\/dashboard\/sessions\/.+/.test(path);
   const onIntegrations = path.startsWith("/dashboard/integrations");
   const onFunctions = path.startsWith("/dashboard/functions");
+  const onAnalytics = path.startsWith("/dashboard/analytics");
 
   return (
     <div className="crumb">
@@ -23,6 +24,8 @@ export default function Breadcrumbs() {
         <b>Integrations</b>
       ) : onFunctions ? (
         <b>Functions</b>
+      ) : onAnalytics ? (
+        <b>Analytics</b>
       ) : (
         <b>Sessions</b>
       )}

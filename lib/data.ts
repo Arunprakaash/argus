@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { buildActivity } from "./response-time";
 import { env } from "./env";
 import { ModelInfoMap } from "llm-info";
 import { ttsCostUsd, sttCostUsd } from "./cost";
@@ -206,12 +207,15 @@ export async function getSessionDetail(id: string) {
     supabase.from("flags").select("*").eq("session_id", id).order("ts"),
     supabase.from("analyses").select("*").eq("session_id", id),
     supabase.from("recordings").select("*").eq("session_id", id),
+    // Everything except interim STT transcripts (the bulk of rows; the
+    // transcript_turns table already has the final text).
     supabase
       .from("events")
-      .select("id, source, type, ts")
+      .select("id, source, type, ts, payload")
       .eq("session_id", id)
+      .neq("type", "user_input_transcribed")
       .order("ts", { ascending: true })
-      .limit(500),
+      .limit(5000),
     supabase
       .from("events")
       .select("id, ts, payload")
@@ -255,8 +259,75 @@ export async function getSessionDetail(id: string) {
     recordingUrl,
     interviewVideoUrl,
     interviewVideoExpiresInSec,
-    timeline: events.data ?? [],
+    // Visual timeline + response times, computed here so the client gets a
+    // few KB instead of every raw payload.
+    activity: buildActivity(events.data ?? [], {
+      startedAt: session.started_at,
+      endedAt: session.ended_at,
+      flags: (flags.data ?? []) as { type: string; ts: string }[],
+    }),
+    timeline: (events.data ?? []).map((e: any) => ({ id: e.id, source: e.source, type: e.type, ts: e.ts, summary: eventSummary(e) })),
     toolEvents: toolEvents.data ?? [],
     annotations: annotations.data ?? [],
   };
+}
+
+/** One-line human summary of a raw event for the event log. */
+function eventSummary(e: { type: string; payload?: any }): string {
+  const p = e.payload ?? {};
+  switch (e.type) {
+    case "agent_state_changed":
+    case "user_state_changed":
+      return `${p.old_state ?? "?"} → ${p.new_state ?? "?"}`;
+    case "conversation_item_added": {
+      const it = p.item ?? {};
+      if (it.type === "agent_handoff") return `handoff → ${it.new_agent_id ?? "agent"}`;
+      const text = Array.isArray(it.content) ? it.content.filter((c: unknown) => typeof c === "string").join(" ") : "";
+      return `${it.role ?? it.type ?? "item"}: ${text}`.slice(0, 160);
+    }
+    case "function_tools_executed":
+      return (p.function_calls ?? []).map((c: any) => c?.name).filter(Boolean).join(", ");
+    case "close":
+      return p.reason ? String(p.reason) : "";
+    case "participant_connected":
+    case "participant_disconnected":
+      return p.name || p.identity || "";
+    case "data_received":
+      return typeof p.payload_raw === "string" ? p.payload_raw.slice(0, 120) : "";
+    case "agent_false_interruption":
+      return p.resumed ? "resumed" : "";
+    default:
+      return "";
+  }
+}
+
+export type ResponseTimeStats = {
+  n: number;
+  sessions: number;
+  p50: number | null;
+  p90: number | null;
+  p99: number | null;
+  over3: number | null;
+  typical: { eot: number; llm: number; tts: number; other: number; n: number } | null;
+  slow: { eot: number; llm: number; tts: number; other: number; n: number } | null;
+  daily: { d: string; n: number; p50: number; p90: number }[];
+  hist: { b: number; n: number }[];
+  worst: { id: string; name: string | null; created_at: string; n: number; p50: number; max: number; slow: number }[];
+};
+
+/** Response-time aggregates for the period. Null if the RPC isn't deployed yet. */
+export async function getResponseTimeStats(
+  opts: { period?: string; tz?: string } = {},
+): Promise<ResponseTimeStats | null> {
+  const tz = opts.tz ?? "UTC";
+  const since = periodStart(opts.period, tz);
+  const { data, error } = await db().rpc("response_time_stats", {
+    p_from: since ? since.toISOString() : null,
+    p_tz: tz,
+  });
+  if (error) {
+    console.error("response_time_stats:", error.message);
+    return null;
+  }
+  return data as ResponseTimeStats;
 }
