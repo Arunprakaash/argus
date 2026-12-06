@@ -11,12 +11,20 @@ export const PERMISSIONS = {
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 export const ALL_PERMISSIONS = Object.values(PERMISSIONS) as Permission[];
 
-/** Shown on the consent screen and advertised as scopes_supported. */
+/** Shown on the consent screen and the MCP page. */
 export const PERMISSION_INFO: Record<Permission, string> = {
   "sessions:read": "See interview sessions, outcomes, flags, analysis verdicts and response-time stats",
   "transcripts:read": "Read candidate and agent transcripts",
   "notes:write": "Add QA notes to sessions",
   "analysis:run": "Re-run session analysis",
+};
+
+/** One-word names for chips and group headings. */
+export const PERMISSION_TITLE: Record<Permission, string> = {
+  "sessions:read": "Sessions",
+  "transcripts:read": "Transcripts",
+  "notes:write": "Notes",
+  "analysis:run": "Re-run analysis",
 };
 
 /** Roles as stored in public.profiles.role (see 0003_auth_profiles.sql). */

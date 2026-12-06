@@ -1,37 +1,107 @@
 "use client";
 
-import { useState, type Dispatch, type SetStateAction } from "react";
-import type {
-  ApiKeyRow,
-  EmailSettings,
-  GenericWebhookSettings,
-  LiveKitSettings,
-  NotifyOn,
-  SemanticSearchSettings,
-  SlackSettings,
-} from "@/lib/integration-types";
-import { INTEGRATION_ICONS, IntegrationIcon, LiveKitIcon, ResendIcon, SlackIcon } from "./integration-icons";
+import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
+import Sheet from "@/components/Sheet";
+import Switch from "@/components/Switch";
+import { CopyIcon, KeyIcon, MailIcon, PlusIcon, SearchIcon, WebhookIcon } from "@/components/icons";
+import { fmtAgo } from "@/lib/format";
 import {
-  IntegrationCardHeader,
-  NotifyOnFields,
-  SaveRow,
-  persistSetting,
-} from "./integration-ui";
+  NOTIFY_EVENTS,
+  type ApiKeyRow,
+  type EmailSettings,
+  type GenericWebhookSettings,
+  type LiveKitSettings,
+  type NotifyOn,
+  type SemanticSearchSettings,
+  type SlackSettings,
+} from "@/lib/integration-types";
+import { LiveKitIcon, SlackIcon } from "./integration-icons";
+import { postJson, saveSetting, type Status } from "./integration-ui";
 
-type Status = { type: "ok" | "err"; msg: string } | null;
+// ── Alert channels ──────────────────────────────────────────────────────────
+// Each channel stores { <destination field>, enabled, notify_on } under its own
+// settings key. The page works on one normalised shape and maps back on save.
 
-function notifyBadge(configured: boolean, enabled: boolean) {
-  if (configured && enabled) return { label: "active", tone: "green" as const };
-  if (configured) return { label: "disabled", tone: "gray" as const };
-  return { label: "not configured", tone: "gray" as const };
-}
+type ChannelId = "slack" | "email" | "webhook";
+type Channel = { dest: string; enabled: boolean; notify_on: NotifyOn };
+
+type ChannelSpec = {
+  label: string;
+  icon: ReactNode;
+  settingKey: string;
+  destField: "webhook_url" | "to" | "url";
+  destLabel: string;
+  placeholder: string;
+  inputType: "url" | "email";
+  hint?: ReactNode;
+  test: { path: string; body: (dest: string) => unknown; ok: string };
+  /** Short form of the destination for the column header. */
+  short: (dest: string) => string;
+};
+
+const hostOf = (u: string) => {
+  try {
+    return new URL(u).host;
+  } catch {
+    return u;
+  }
+};
+
+const CHANNELS: Record<ChannelId, ChannelSpec> = {
+  slack: {
+    label: "Slack",
+    icon: <SlackIcon size={18} />,
+    settingKey: "slack_integration",
+    destField: "webhook_url",
+    destLabel: "Incoming webhook URL",
+    placeholder: "https://hooks.slack.com/services/…",
+    inputType: "url",
+    test: { path: "/api/integrations/slack/test", body: (d) => ({ webhook_url: d }), ok: "Test sent. Check Slack." },
+    short: () => "Incoming webhook",
+  },
+  email: {
+    label: "Email",
+    icon: <MailIcon size={18} />,
+    settingKey: "email_integration",
+    destField: "to",
+    destLabel: "Send alerts to",
+    placeholder: "qa@company.com",
+    inputType: "email",
+    hint: <>Sent with Resend. Needs <span className="mono">RESEND_API_KEY</span> on the server.</>,
+    test: { path: "/api/integrations/email/test", body: (d) => ({ to: d }), ok: "Test email sent." },
+    short: (d) => d,
+  },
+  webhook: {
+    label: "Webhook",
+    icon: <WebhookIcon size={18} />,
+    settingKey: "generic_webhook_integration",
+    destField: "url",
+    destLabel: "Endpoint URL",
+    placeholder: "https://your-service.com/hooks/argus",
+    inputType: "url",
+    hint: <>Receives a JSON <span className="mono">POST</span> with event <span className="mono">argus.session.alert</span>.</>,
+    test: { path: "/api/integrations/webhook/test", body: (d) => ({ url: d }), ok: "Test payload delivered." },
+    short: hostOf,
+  },
+};
+const CHANNEL_IDS = Object.keys(CHANNELS) as ChannelId[];
+
+const toChannel = (dest: string, s: { enabled: boolean; notify_on: NotifyOn }): Channel => ({ dest, enabled: s.enabled, notify_on: s.notify_on });
+const toSetting = (id: ChannelId, c: Channel) => ({ [CHANNELS[id].destField]: c.dest, enabled: c.enabled, notify_on: c.notify_on });
+
+const livekitProject = (url: string) => url.match(/projects\/([^/?#]+)/)?.[1] ?? (url ? hostOf(url) : "");
+
+type Editing = ChannelId | "livekit" | "newKey" | null;
+
+// ── Page ────────────────────────────────────────────────────────────────────
 
 export default function IntegrationsClient({
-  slack: initialSlack,
-  email: initialEmail,
-  webhook: initialWebhook,
+  slack,
+  email,
+  webhook,
   livekit: initialLivekit,
-  semanticSearch: initialSemanticSearch,
+  semanticSearch: initialSemantic,
   apiKeys: initialApiKeys,
   apiKeysSetupError = null,
 }: {
@@ -43,363 +113,380 @@ export default function IntegrationsClient({
   apiKeys: ApiKeyRow[];
   apiKeysSetupError?: string | null;
 }) {
-  const [slack, setSlack] = useState(initialSlack);
-  const [email, setEmail] = useState(initialEmail);
-  const [webhook, setWebhook] = useState(initialWebhook);
+  const [channels, setChannels] = useState<Record<ChannelId, Channel>>({
+    slack: toChannel(slack.webhook_url, slack),
+    email: toChannel(email.to, email),
+    webhook: toChannel(webhook.url, webhook),
+  });
   const [livekit, setLivekit] = useState(initialLivekit);
-  const [semanticSearch, setSemanticSearch] = useState(initialSemanticSearch);
+  const [semantic, setSemantic] = useState(initialSemantic);
   const [apiKeys, setApiKeys] = useState(initialApiKeys);
+  const [editing, setEditing] = useState<Editing>(null);
+  const [toast, setToast] = useState<Status>(null);
 
-  const [slackSaving, setSlackSaving] = useState(false);
-  const [emailSaving, setEmailSaving] = useState(false);
-  const [webhookSaving, setWebhookSaving] = useState(false);
-  const [livekitSaving, setLivekitSaving] = useState(false);
-  const [semanticSaving, setSemanticSaving] = useState(false);
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 2500);
+    return () => clearTimeout(t);
+  }, [toast]);
 
-  const [slackTesting, setSlackTesting] = useState(false);
-  const [emailTesting, setEmailTesting] = useState(false);
-  const [webhookTesting, setWebhookTesting] = useState(false);
-
-  const [slackStatus, setSlackStatus] = useState<Status>(null);
-  const [emailStatus, setEmailStatus] = useState<Status>(null);
-  const [webhookStatus, setWebhookStatus] = useState<Status>(null);
-  const [livekitStatus, setLivekitStatus] = useState<Status>(null);
-  const [semanticStatus, setSemanticStatus] = useState<Status>(null);
-  const [apiKeyStatus, setApiKeyStatus] = useState<Status>(null);
-
-  const [newKeyName, setNewKeyName] = useState("");
-  const [createdKey, setCreatedKey] = useState<string | null>(null);
-  const [creatingKey, setCreatingKey] = useState(false);
-
-  function patchNotifyOn<T extends { notify_on: NotifyOn }>(
-    setter: Dispatch<SetStateAction<T>>,
-    key: keyof NotifyOn,
-    val: boolean,
-  ) {
-    setter((s) => ({ ...s, notify_on: { ...s.notify_on, [key]: val } }));
+  /** Save a settings row; on failure undo the optimistic change. */
+  async function persist(key: string, value: unknown, rollback: () => void, okMsg = "Saved") {
+    const ok = await saveSetting(key, value);
+    if (!ok) rollback();
+    setToast(ok ? { type: "ok", msg: okMsg } : { type: "err", msg: "Couldn't save. Try again." });
+    return ok;
   }
 
-  async function testSlack() {
-    if (!slack.webhook_url) return;
-    setSlackTesting(true);
-    setSlackStatus(null);
-    const res = await fetch("/api/integrations/slack/test", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ webhook_url: slack.webhook_url }),
-    });
-    setSlackTesting(false);
-    if (res.ok) setSlackStatus({ type: "ok", msg: "Test notification sent — check Slack." });
-    else setSlackStatus({ type: "err", msg: (await res.json()).error ?? "Test failed." });
+  function updateChannel(id: ChannelId, next: Channel, okMsg?: string) {
+    const prev = channels[id];
+    setChannels((c) => ({ ...c, [id]: next }));
+    return persist(CHANNELS[id].settingKey, toSetting(id, next), () => setChannels((c) => ({ ...c, [id]: prev })), okMsg);
   }
 
-  async function testEmail() {
-    if (!email.to) return;
-    setEmailTesting(true);
-    setEmailStatus(null);
-    const res = await fetch("/api/integrations/email/test", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ to: email.to }),
-    });
-    setEmailTesting(false);
-    if (res.ok) setEmailStatus({ type: "ok", msg: "Test email sent." });
-    else setEmailStatus({ type: "err", msg: (await res.json()).error ?? "Test failed." });
+  async function revokeKey(k: ApiKeyRow) {
+    if (!window.confirm(`Revoke “${k.name}”? Anything using this key stops working.`)) return;
+    const r = await postJson("/api/api-keys", { id: k.id }, "DELETE");
+    if (r.ok) setApiKeys((keys) => keys.filter((x) => x.id !== k.id));
+    setToast(r.ok ? { type: "ok", msg: "Key revoked" } : { type: "err", msg: String(r.data.error ?? "Couldn't revoke the key.") });
   }
 
-  async function testWebhook() {
-    if (!webhook.url) return;
-    setWebhookTesting(true);
-    setWebhookStatus(null);
-    const res = await fetch("/api/integrations/webhook/test", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ url: webhook.url }),
-    });
-    setWebhookTesting(false);
-    if (res.ok) setWebhookStatus({ type: "ok", msg: "Test payload delivered." });
-    else setWebhookStatus({ type: "err", msg: (await res.json()).error ?? "Test failed." });
-  }
-
-  async function createApiKey() {
-    if (!newKeyName.trim()) return;
-    setCreatingKey(true);
-    setApiKeyStatus(null);
-    setCreatedKey(null);
-    const res = await fetch("/api/api-keys", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: newKeyName.trim() }),
-    });
-    setCreatingKey(false);
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      setApiKeyStatus({
-        type: "err",
-        msg: (data as { error?: string }).error ?? "Failed to create API key.",
-      });
-      return;
-    }
-    setCreatedKey(data.key);
-    setApiKeys((keys) => [data.api_key, ...keys]);
-    setNewKeyName("");
-    setApiKeyStatus({ type: "ok", msg: "API key created — copy it now; it won't be shown again." });
-  }
-
-  async function revokeApiKey(id: string) {
-    setApiKeyStatus(null);
-    const res = await fetch("/api/api-keys", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-      setApiKeys((keys) => keys.filter((k) => k.id !== id));
-      setApiKeyStatus({ type: "ok", msg: "API key revoked." });
-    } else {
-      setApiKeyStatus({
-        type: "err",
-        msg: (data as { error?: string }).error ?? "Failed to revoke key.",
-      });
-    }
-  }
+  const project = livekitProject(livekit.dashboard_url);
 
   return (
     <div className="content">
-      <h1 className="page" style={{ marginBottom: 4 }}>Integrations</h1>
-      <p className="muted" style={{ marginBottom: 24, fontSize: 13 }}>
-        Configure notifications and external API access for Argus.
-      </p>
+      <h1 className="page">Integrations</h1>
+      <p className="sub">Where alerts go, and what Argus connects to.</p>
 
-      <div className="integrations-masonry">
-        {/* Left column — tall + short cards mixed */}
-        <div className="integrations-column">
-          <div className="card">
-            <IntegrationCardHeader
-              icon={<SlackIcon size={18} />}
-              title="Slack"
-              badge={notifyBadge(!!slack.webhook_url, slack.enabled)}
-            />
-            <div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-              <div className="field-group">
-                <label className="field-label">Incoming webhook URL</label>
-                <input
-                  type="url"
-                  className="inp"
-                  placeholder="https://hooks.slack.com/services/…"
-                  value={slack.webhook_url}
-                  onChange={(e) => setSlack((s) => ({ ...s, webhook_url: e.target.value }))}
-                />
-              </div>
-              <label className="toggle-row">
-                <input type="checkbox" checked={slack.enabled} onChange={(e) => setSlack((s) => ({ ...s, enabled: e.target.checked }))} />
-                <span>Enable Slack notifications</span>
-              </label>
-              <NotifyOnFields value={slack.notify_on} onChange={(k, v) => patchNotifyOn(setSlack, k, v)} />
-              <SaveRow
-                saving={slackSaving}
-                onSave={() => persistSetting("slack_integration", slack, setSlackSaving, setSlackStatus)}
-                onTest={testSlack}
-                testing={slackTesting}
-                testDisabled={!slack.webhook_url}
-                status={slackStatus}
-              />
-            </div>
-          </div>
-
-          <div className="card">
-            <IntegrationCardHeader
-              icon={<LiveKitIcon size={18} />}
-              title="LiveKit dashboard"
-              badge={notifyBadge(!!livekit.dashboard_url, !!livekit.dashboard_url)}
-            />
-            <div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-              <div className="field-group">
-                <label className="field-label">Project dashboard URL</label>
-                <input
-                  type="url"
-                  className="inp"
-                  placeholder="https://cloud.livekit.io/projects/p_…"
-                  value={livekit.dashboard_url}
-                  onChange={(e) => setLivekit({ dashboard_url: e.target.value })}
-                />
-                  <div className="field-hint">
-                  Paste your project URL, e.g.{" "}
-                  <span className="mono">https://cloud.livekit.io/projects/p_5bz8iswts61</span>.
-                  Alert links use the LiveKit session id (<span className="mono">RM_…</span>), not the room name.
-                </div>
-              </div>
-              <SaveRow
-                saving={livekitSaving}
-                onSave={() => persistSetting("livekit_integration", livekit, setLivekitSaving, setLivekitStatus)}
-                status={livekitStatus}
-              />
-            </div>
-          </div>
-
-          <div className="card">
-            <IntegrationCardHeader
-              icon={<IntegrationIcon src={INTEGRATION_ICONS.webhook} alt="Webhook" />}
-              title="Generic webhook"
-              badge={notifyBadge(!!webhook.url, webhook.enabled)}
-            />
-            <div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-              <div className="field-group">
-                <label className="field-label">Webhook URL</label>
-                <input
-                  type="url"
-                  className="inp"
-                  placeholder="https://your-service.com/hooks/argus"
-                  value={webhook.url}
-                  onChange={(e) => setWebhook((s) => ({ ...s, url: e.target.value }))}
-                />
-                <div className="field-hint">Receives JSON POST with event <span className="mono">argus.session.alert</span>.</div>
-              </div>
-              <label className="toggle-row">
-                <input type="checkbox" checked={webhook.enabled} onChange={(e) => setWebhook((s) => ({ ...s, enabled: e.target.checked }))} />
-                <span>Enable webhook notifications</span>
-              </label>
-              <NotifyOnFields value={webhook.notify_on} onChange={(k, v) => patchNotifyOn(setWebhook, k, v)} />
-              <SaveRow
-                saving={webhookSaving}
-                onSave={() => persistSetting("generic_webhook_integration", webhook, setWebhookSaving, setWebhookStatus)}
-                onTest={testWebhook}
-                testing={webhookTesting}
-                testDisabled={!webhook.url}
-                status={webhookStatus}
-              />
-            </div>
-          </div>
+      {/* Alerts: one grid instead of the same checklist per channel */}
+      <section className="ig-sec">
+        <div className="ig-sec-h">
+          <h2>Alerts</h2>
         </div>
-
-        {/* Right column — offset start, mixed heights */}
-        <div className="integrations-column">
-          <div className="card">
-            <IntegrationCardHeader
-              icon={<ResendIcon height={14} />}
-              title="Email"
-              badge={notifyBadge(!!email.to, email.enabled)}
-            />
-            <div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-              <div className="field-group">
-                <label className="field-label">Alert recipient</label>
-                <input
-                  type="email"
-                  className="inp"
-                  placeholder="qa@company.com"
-                  value={email.to}
-                  onChange={(e) => setEmail((s) => ({ ...s, to: e.target.value }))}
-                />
-                <div className="field-hint">Uses Resend — set <span className="mono">RESEND_API_KEY</span> on the server.</div>
-              </div>
-              <label className="toggle-row">
-                <input type="checkbox" checked={email.enabled} onChange={(e) => setEmail((s) => ({ ...s, enabled: e.target.checked }))} />
-                <span>Enable email alerts</span>
-              </label>
-              <NotifyOnFields value={email.notify_on} onChange={(k, v) => patchNotifyOn(setEmail, k, v)} />
-              <SaveRow
-                saving={emailSaving}
-                onSave={() => persistSetting("email_integration", email, setEmailSaving, setEmailStatus)}
-                onTest={testEmail}
-                testing={emailTesting}
-                testDisabled={!email.to}
-                status={emailStatus}
-              />
-            </div>
-          </div>
-
-          <div className="card">
-            <IntegrationCardHeader
-              icon={<IntegrationIcon src={INTEGRATION_ICONS.semanticSearch} alt="Semantic search" />}
-              title="Semantic search"
-              badge={{ label: semanticSearch.enabled ? "enabled" : "disabled", tone: semanticSearch.enabled ? "green" : "gray" }}
-            />
-            <div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-              <label className="toggle-row">
-                <input
-                  type="checkbox"
-                  checked={semanticSearch.enabled}
-                  onChange={(e) => setSemanticSearch((s) => ({ ...s, enabled: e.target.checked }))}
-                />
-                <span>Enable transcript indexing and semantic search</span>
-              </label>
-              <div className="field-hint">
-                When off, new interviews are not embedded and dashboard search uses keyword matching only.
-              </div>
-              <SaveRow
-                saving={semanticSaving}
-                onSave={() => persistSetting("semantic_search", semanticSearch, setSemanticSaving, setSemanticStatus)}
-                status={semanticStatus}
-              />
-            </div>
-          </div>
-
-          <div className="card">
-            <IntegrationCardHeader
-              icon={<IntegrationIcon src={INTEGRATION_ICONS.apiKeys} alt="API keys" />}
-              title="Read-only API keys"
-              badge={{ label: apiKeys.length ? `${apiKeys.length} active` : "none", tone: apiKeys.length ? "green" : "gray" }}
-            />
-            <div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-              {apiKeysSetupError && (
-                <div style={{ fontSize: 13, color: "crimson", padding: "10px 12px", border: "1px solid crimson", background: "rgba(220,20,60,0.06)" }}>
-                  {apiKeysSetupError}
-                </div>
-              )}
-              <div className="field-hint">
-                External services can call <span className="mono">GET /api/sessions</span> and{" "}
-                <span className="mono">GET /api/sessions/:id</span> with{" "}
-                <span className="mono">Authorization: Bearer argus_…</span>
-              </div>
-
-              {createdKey && (
-                <div className="field-group">
-                  <label className="field-label">New key (copy now)</label>
-                  <input type="text" className="inp mono" readOnly value={createdKey} onFocus={(e) => e.target.select()} />
-                </div>
-              )}
-
-              <div style={{ display: "flex", gap: 8 }}>
-                <input
-                  type="text"
-                  className="inp"
-                  placeholder="Key name (e.g. BI pipeline)"
-                  value={newKeyName}
-                  onChange={(e) => setNewKeyName(e.target.value)}
-                />
-                <button className="btn btn-primary" onClick={createApiKey} disabled={creatingKey || !newKeyName.trim()}>
-                  {creatingKey ? "Creating…" : "Create"}
-                </button>
-              </div>
-
-              {apiKeys.length > 0 && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                  {apiKeys.map((k) => (
-                    <div key={k.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-                      <div>
-                        <div style={{ fontWeight: 500 }}>{k.name}</div>
-                        <div className="muted" style={{ fontSize: 12 }}>
-                          <span className="mono">{k.key_prefix}…</span>
-                          {" · "}
-                          created {new Date(k.created_at).toLocaleDateString()}
-                        </div>
+        <div className="card ig-matrix-wrap">
+          <table className="ig-matrix">
+            <thead>
+              <tr>
+                <th className="ig-ev-h">Send when</th>
+                {CHANNEL_IDS.map((id) => {
+                  const spec = CHANNELS[id];
+                  const c = channels[id];
+                  return (
+                    <th key={id}>
+                      <div className="ig-ch">
+                        <div className="ig-ch-n">{spec.icon}<span>{spec.label}</span></div>
+                        {c.dest ? (
+                          <div className="ig-ch-ctl">
+                            <Switch
+                              checked={c.enabled}
+                              label={`${spec.label} alerts`}
+                              onChange={(v) => updateChannel(id, { ...c, enabled: v }, `${spec.label} alerts ${v ? "on" : "off"}`)}
+                            />
+                            <button type="button" className="link-btn" onClick={() => setEditing(id)}>Edit</button>
+                          </div>
+                        ) : (
+                          <button type="button" className="btn ig-setup" onClick={() => setEditing(id)}>Set up</button>
+                        )}
+                        <div className="ig-ch-d" title={c.dest || undefined}>{c.dest ? spec.short(c.dest) : "Not set up"}</div>
                       </div>
-                      <button className="btn" onClick={() => revokeApiKey(k.id)}>Revoke</button>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {apiKeyStatus && (
-                <span style={{ fontSize: 13, color: apiKeyStatus.type === "ok" ? "var(--accent)" : "crimson" }}>
-                  {apiKeyStatus.msg}
-                </span>
-              )}
-            </div>
-          </div>
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {NOTIFY_EVENTS.map((ev) => (
+                <tr key={ev.key}>
+                  <th scope="row" title={ev.detail}>{ev.label}</th>
+                  {CHANNEL_IDS.map((id) => {
+                    const c = channels[id];
+                    return (
+                      <td key={id} className={c.dest && c.enabled ? "" : "off"}>
+                        {c.dest ? (
+                          <Switch
+                            checked={c.notify_on[ev.key]}
+                            disabled={!c.enabled}
+                            label={`${CHANNELS[id].label}: ${ev.label}`}
+                            onChange={(v) => updateChannel(id, { ...c, notify_on: { ...c.notify_on, [ev.key]: v } })}
+                          />
+                        ) : (
+                          <span className="ig-na" aria-label="Not set up">—</span>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      </div>
+      </section>
+
+      <section className="ig-sec">
+        <div className="ig-sec-h">
+          <h2>Connections</h2>
+        </div>
+        <div className="card ig-list">
+          <Row
+            icon={<LiveKitIcon size={18} />}
+            title="LiveKit"
+            sub="Open sessions in LiveKit Cloud from alerts"
+            value={project ? <span className="mono">{project}</span> : <span className="muted">Not set</span>}
+            action={<button type="button" className="btn" onClick={() => setEditing("livekit")}>{livekit.dashboard_url ? "Edit" : "Set up"}</button>}
+          />
+          <Row
+            icon={<SearchIcon size={18} />}
+            title="Semantic search"
+            sub="Index transcripts so search understands meaning"
+            value={<span className="muted">{semantic.enabled ? "On" : "Off"}</span>}
+            action={
+              <Switch
+                checked={semantic.enabled}
+                label="Semantic search"
+                onChange={(v) => {
+                  const prev = semantic;
+                  setSemantic({ enabled: v });
+                  persist("semantic_search", { enabled: v }, () => setSemantic(prev), `Semantic search ${v ? "on" : "off"}`);
+                }}
+              />
+            }
+          />
+        </div>
+      </section>
+
+      <section className="ig-sec">
+        <div className="ig-sec-h">
+          <h2>API keys</h2>
+          <p>For scripts and services. AI apps can <Link href="/dashboard/mcp">connect with MCP</Link> instead.</p>
+          <button type="button" className="btn" onClick={() => setEditing("newKey")}><PlusIcon size={14} /> New key</button>
+        </div>
+        <div className="card ig-list">
+          {apiKeysSetupError ? (
+            <div className="ig-empty err">{apiKeysSetupError}</div>
+          ) : apiKeys.length === 0 ? (
+            <div className="ig-empty">No keys yet.</div>
+          ) : (
+            apiKeys.map((k) => (
+              <Row
+                key={k.id}
+                icon={<KeyIcon size={18} />}
+                title={k.name}
+                sub={<span className="mono">{k.key_prefix}…</span>}
+                value={<span className="muted" suppressHydrationWarning>Created {fmtAgo(k.created_at)} · used {fmtAgo(k.last_used_at)}</span>}
+                action={<button type="button" className="btn" onClick={() => revokeKey(k)}>Revoke</button>}
+              />
+            ))
+          )}
+        </div>
+      </section>
+
+      {editing && editing in CHANNELS && (
+        <ChannelSheet
+          id={editing as ChannelId}
+          channel={channels[editing as ChannelId]}
+          onClose={() => setEditing(null)}
+          onSave={(next) => updateChannel(editing as ChannelId, next, `${CHANNELS[editing as ChannelId].label} saved`)}
+        />
+      )}
+      {editing === "livekit" && (
+        <LiveKitSheet
+          url={livekit.dashboard_url}
+          onClose={() => setEditing(null)}
+          onSave={(dashboard_url) => {
+            const prev = livekit;
+            setLivekit({ dashboard_url });
+            return persist("livekit_integration", { dashboard_url }, () => setLivekit(prev), "LiveKit saved");
+          }}
+        />
+      )}
+      {editing === "newKey" && (
+        <NewKeySheet onClose={() => setEditing(null)} onCreated={(row) => setApiKeys((keys) => [row, ...keys])} />
+      )}
+
+      {toast && <div className={`toast ${toast.type}`} role="status">{toast.msg}</div>}
     </div>
+  );
+}
+
+// ── Pieces ──────────────────────────────────────────────────────────────────
+
+function Row({ icon, title, sub, value, action }: { icon: ReactNode; title: ReactNode; sub: ReactNode; value: ReactNode; action: ReactNode }) {
+  return (
+    <div className="ig-row">
+      <span className="ig-row-ic">{icon}</span>
+      <div className="ig-row-t">
+        <div className="ig-row-n">{title}</div>
+        <div className="ig-row-s">{sub}</div>
+      </div>
+      <div className="ig-row-v">{value}</div>
+      <div className="ig-row-a">{action}</div>
+    </div>
+  );
+}
+
+function StatusLine({ status }: { status: Status }) {
+  return status ? <div className={`ig-status ${status.type}`}>{status.msg}</div> : null;
+}
+
+function ChannelSheet({ id, channel, onClose, onSave }: { id: ChannelId; channel: Channel; onClose: () => void; onSave: (c: Channel) => Promise<boolean> }) {
+  const spec = CHANNELS[id];
+  const [dest, setDest] = useState(channel.dest);
+  // A channel being set up for the first time starts switched on.
+  const [enabled, setEnabled] = useState(channel.dest ? channel.enabled : true);
+  const [busy, setBusy] = useState<"test" | "save" | null>(null);
+  const [status, setStatus] = useState<Status>(null);
+
+  async function test() {
+    setBusy("test");
+    setStatus(null);
+    const r = await postJson(spec.test.path, spec.test.body(dest.trim()));
+    setBusy(null);
+    setStatus(r.ok ? { type: "ok", msg: spec.test.ok } : { type: "err", msg: String(r.data.error ?? "Test failed.") });
+  }
+
+  async function save() {
+    setBusy("save");
+    const ok = await onSave({ ...channel, dest: dest.trim(), enabled });
+    setBusy(null);
+    if (ok) onClose();
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title={spec.label}
+      icon={spec.icon}
+      footer={
+        <>
+          <button type="button" className="btn" onClick={test} disabled={busy !== null || !dest.trim()}>{busy === "test" ? "Sending…" : "Send test"}</button>
+          <span className="grow" />
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn btn-primary" onClick={save} disabled={busy !== null}>{busy === "save" ? "Saving…" : "Save"}</button>
+        </>
+      }
+    >
+      <label className="field-group">
+        <span className="field-label">{spec.destLabel}</span>
+        <input className="inp" type={spec.inputType} value={dest} placeholder={spec.placeholder} onChange={(e) => setDest(e.target.value)} autoFocus />
+        {spec.hint && <span className="field-hint">{spec.hint}</span>}
+      </label>
+      <div className="sheet-row">
+        <div>
+          <div className="sheet-row-t">Send alerts</div>
+          <div className="field-hint">Choose the events in the Alerts table.</div>
+        </div>
+        <Switch checked={enabled} onChange={setEnabled} label="Send alerts" />
+      </div>
+      <StatusLine status={status} />
+    </Sheet>
+  );
+}
+
+function LiveKitSheet({ url, onClose, onSave }: { url: string; onClose: () => void; onSave: (url: string) => Promise<boolean> }) {
+  const [value, setValue] = useState(url);
+  const [saving, setSaving] = useState(false);
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="LiveKit"
+      icon={<LiveKitIcon size={18} />}
+      footer={
+        <>
+          <span className="grow" />
+          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={saving}
+            onClick={async () => {
+              setSaving(true);
+              const ok = await onSave(value.trim());
+              setSaving(false);
+              if (ok) onClose();
+            }}
+          >
+            {saving ? "Saving…" : "Save"}
+          </button>
+        </>
+      }
+    >
+      <label className="field-group">
+        <span className="field-label">Project dashboard URL</span>
+        <input className="inp" type="url" value={value} placeholder="https://cloud.livekit.io/projects/p_…" onChange={(e) => setValue(e.target.value)} autoFocus />
+        <span className="field-hint">Your project page in LiveKit Cloud. Alert links use the LiveKit session id (<span className="mono">RM_…</span>).</span>
+      </label>
+    </Sheet>
+  );
+}
+
+function NewKeySheet({ onClose, onCreated }: { onClose: () => void; onCreated: (row: ApiKeyRow) => void }) {
+  const [name, setName] = useState("");
+  const [key, setKey] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<Status>(null);
+  const [copied, setCopied] = useState(false);
+
+  async function create() {
+    setBusy(true);
+    setStatus(null);
+    const r = await postJson("/api/api-keys", { name: name.trim() });
+    setBusy(false);
+    if (!r.ok) {
+      setStatus({ type: "err", msg: String(r.data.error ?? "Couldn't create the key.") });
+      return;
+    }
+    setKey(String(r.data.key));
+    onCreated(r.data.api_key as ApiKeyRow);
+  }
+
+  return (
+    <Sheet
+      open
+      onClose={onClose}
+      title="New API key"
+      icon={<KeyIcon size={18} />}
+      footer={
+        <>
+          <span className="grow" />
+          {key ? (
+            <button type="button" className="btn btn-primary" onClick={onClose}>Done</button>
+          ) : (
+            <>
+              <button type="button" className="btn" onClick={onClose}>Cancel</button>
+              <button type="button" className="btn btn-primary" onClick={create} disabled={busy || !name.trim()}>{busy ? "Creating…" : "Create key"}</button>
+            </>
+          )}
+        </>
+      }
+    >
+      {key ? (
+        <div className="field-group">
+          <span className="field-label">Your key</span>
+          <div className="ig-key">
+            <code>{key}</code>
+            <button
+              type="button"
+              className="btn"
+              onClick={async () => {
+                await navigator.clipboard.writeText(key);
+                setCopied(true);
+              }}
+            >
+              <CopyIcon size={14} /> {copied ? "Copied" : "Copy"}
+            </button>
+          </div>
+          <span className="field-hint">Copy it now. It won&apos;t be shown again. Send it as <span className="mono">Authorization: Bearer …</span></span>
+        </div>
+      ) : (
+        <label className="field-group">
+          <span className="field-label">Name</span>
+          <input className="inp" value={name} placeholder="e.g. BI pipeline" onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && name.trim() && create()} autoFocus />
+          <span className="field-hint">So you can tell keys apart later.</span>
+        </label>
+      )}
+      <StatusLine status={status} />
+    </Sheet>
   );
 }

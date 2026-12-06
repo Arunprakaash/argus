@@ -64,3 +64,14 @@ export function displayName(n?: string | null): string | null {
   if (!n) return null;
   return n === n.toUpperCase() ? n.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase()) : n;
 }
+
+/** "just now", "5 min ago", "3 h ago", "2 d ago"; older than a month falls back to the date. */
+export function fmtAgo(iso?: string | null, now = Date.now()): string {
+  if (!iso) return "never";
+  const sec = Math.max(0, (now - new Date(iso).getTime()) / 1000);
+  if (sec < 60) return "just now";
+  if (sec < 3600) return `${Math.floor(sec / 60)} min ago`;
+  if (sec < 86_400) return `${Math.floor(sec / 3600)} h ago`;
+  if (sec < 30 * 86_400) return `${Math.floor(sec / 86_400)} d ago`;
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+}

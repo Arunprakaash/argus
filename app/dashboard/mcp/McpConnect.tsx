@@ -1,7 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { CheckIcon, CodeIcon, CopyIcon, CursorIcon, PlugIcon, SparkIcon, TerminalIcon } from "@/components/icons";
 import type { ClientGuide } from "@/lib/mcp/clients";
+
+const CLIENT_ICON: Record<ClientGuide["id"], ReactNode> = {
+  claude: <SparkIcon size={20} />,
+  "claude-code": <TerminalIcon size={20} />,
+  cursor: <CursorIcon size={20} />,
+  vscode: <CodeIcon size={20} />,
+  other: <PlugIcon size={20} />,
+};
 
 /** Renders `code` spans inside a step. */
 function Step({ text }: { text: string }) {
@@ -20,6 +29,7 @@ export function CopyButton({ value, label = "Copy" }: { value: string; label?: s
         setTimeout(() => setCopied(false), 1500);
       }}
     >
+      {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
       {copied ? "Copied" : label}
     </button>
   );
@@ -30,32 +40,48 @@ export default function McpConnect({ guides }: { guides: ClientGuide[] }) {
   const guide = guides.find((g) => g.id === active) ?? guides[0];
 
   return (
-    <div className="card">
-      <div className="card-h">Connect a client</div>
-      <div className="tabbar mcp-tabs" role="tablist">
+    <section className="mcp-connect">
+      <div className="mcp-tiles" role="tablist" aria-label="Client">
         {guides.map((g) => (
-          <button key={g.id} role="tab" aria-selected={g.id === guide.id} className={`tab${g.id === guide.id ? " active" : ""}`} onClick={() => setActive(g.id)}>
-            {g.label}
+          <button
+            key={g.id}
+            type="button"
+            role="tab"
+            aria-selected={g.id === guide.id}
+            className={`mcp-tile${g.id === guide.id ? " on" : ""}`}
+            onClick={() => setActive(g.id)}
+          >
+            <span className="mcp-tile-ic">{CLIENT_ICON[g.id]}</span>
+            <span className="mcp-tile-n">{g.label}</span>
+            <span className="mcp-tile-k">{g.kind}</span>
           </button>
         ))}
       </div>
-      <div className="card-b mcp-guide" role="tabpanel">
-        {guide.install && (
-          <a className="btn btn-primary mcp-install" href={guide.install.href}>{guide.install.label}</a>
-        )}
+
+      <div className="card mcp-panel" role="tabpanel">
         <ol className="mcp-steps">
-          {guide.steps.map((s, i) => <li key={i}><Step text={s} /></li>)}
+          {guide.steps.map((s, i) => (
+            <li key={i}>
+              <span className="mcp-step-n">{i + 1}</span>
+              <span><Step text={s} /></span>
+            </li>
+          ))}
         </ol>
-        {guide.snippet && (
-          <div className="mcp-code">
-            <div className="mcp-code-h">
-              <span>{guide.snippet.caption}</span>
-              <CopyButton value={guide.snippet.code} />
-            </div>
-            <pre>{guide.snippet.code}</pre>
+        {(guide.install || guide.snippet) && (
+          <div className="mcp-panel-r">
+            {guide.install && <a className="btn btn-primary mcp-install" href={guide.install.href}>{CLIENT_ICON[guide.id]}{guide.install.label}</a>}
+            {guide.snippet && (
+              <div className="mcp-code">
+                <div className="mcp-code-h">
+                  <span>{guide.snippet.caption}</span>
+                  <CopyButton value={guide.snippet.code} />
+                </div>
+                <pre>{guide.snippet.code}</pre>
+              </div>
+            )}
           </div>
         )}
       </div>
-    </div>
+    </section>
   );
 }

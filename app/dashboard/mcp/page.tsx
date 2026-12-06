@@ -1,22 +1,18 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
+import { ListIcon, QuoteIcon, ShieldIcon } from "@/components/icons";
 import { db } from "@/lib/db";
 import { getUserRole } from "@/lib/data";
-import { fmtDate } from "@/lib/format";
+import { fmtAgo } from "@/lib/format";
 import { clientGuides } from "@/lib/mcp/clients";
 import { mcpConfig } from "@/lib/mcp/config";
 import { authServerMetadata } from "@/lib/mcp/http";
-import { ALL_PERMISSIONS, PERMISSION_INFO, permissionsForRole } from "@/lib/mcp/permissions";
+import { ALL_PERMISSIONS, PERMISSION_INFO, PERMISSION_TITLE, permissionsForRole, type Permission } from "@/lib/mcp/permissions";
 import { TOOLS } from "@/lib/mcp/tools";
 import { supabaseServer } from "@/lib/supabase-server";
-import { getRequestTimeZone } from "@/lib/tz-server";
 import { revokeApp } from "./actions";
 import McpConnect, { CopyButton } from "./McpConnect";
 
 export const dynamic = "force-dynamic";
-
-/** First sentence of a tool description ("e.g." doesn't end one: the next word must be capitalised). */
-const firstSentence = (s: string) => s.match(/^.+?\.(?=\s+[A-Z]|$)/)?.[0] ?? s;
 
 /** This user's MCP calls per OAuth client over the activity window. */
 async function activityByClient(userId: string) {
@@ -38,17 +34,23 @@ async function activityByClient(userId: string) {
   return byClient;
 }
 
+/** Tools grouped by the permission they need, in registry order. */
+const toolGroups = () => {
+  const groups = new Map<Permission, typeof TOOLS>();
+  for (const t of TOOLS) groups.set(t.permission, [...(groups.get(t.permission) ?? []), t]);
+  return [...groups];
+};
+
 export default async function McpPage() {
   const supabase = await supabaseServer();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/login?next=/dashboard/mcp");
 
-  const [role, grantsRes, activity, asMeta, tz] = await Promise.all([
+  const [role, grantsRes, activity, asMeta] = await Promise.all([
     getUserRole(user.id),
     supabase.auth.oauth.listGrants(),
     activityByClient(user.id),
     authServerMetadata().catch(() => null),
-    getRequestTimeZone(),
   ]);
   const permissions = permissionsForRole(role);
   const grants = grantsRes.data ?? [];
@@ -60,116 +62,86 @@ export default async function McpPage() {
         <h1 className="page" style={{ marginBottom: 0 }}>MCP</h1>
         <span className={`badge dot ${asMeta ? "green" : "amber"}`}>{asMeta ? "Sign-in ready" : "Sign-in unavailable"}</span>
       </div>
-      <p className="sub">
-        Use {mcpConfig.title} from Claude, Cursor and other AI tools. They sign in as you and can only see what your role allows.
-      </p>
+      <p className="sub">Use {mcpConfig.title} from Claude, Cursor and other AI tools.</p>
 
-      <div className="card mcp-server">
-        <div className="card-b">
-          <div className="field-label">Server URL</div>
-          <div className="mcp-url">
-            <code>{serverUrl}</code>
-            <CopyButton value={serverUrl} />
-          </div>
-          <div className="field-hint">Streamable HTTP · OAuth 2.1 sign-in with your {mcpConfig.title} account · read-only</div>
+      <div className="card mcp-hero">
+        <div className="mcp-url">
+          <code>{serverUrl}</code>
+          <CopyButton value={serverUrl} label="Copy URL" />
+        </div>
+        <div className="mcp-access">
+          <span className="mcp-access-l">You{role ? ` · ${role}` : ""}</span>
+          {ALL_PERMISSIONS.map((p) => {
+            const on = permissions.includes(p);
+            return (
+              <span key={p} className={`mcp-chip${on ? "" : " off"}`} title={PERMISSION_INFO[p]}>
+                {on ? "✓" : "—"} {PERMISSION_TITLE[p]}
+              </span>
+            );
+          })}
+          {!role && <span className="mcp-access-warn">Ask an admin for a role before connecting.</span>}
         </div>
       </div>
+
+      <h2 className="mcp-h">Connect</h2>
+      <McpConnect guides={clientGuides()} />
 
       <div className="mcp-grid">
-        <div className="mcp-col">
-          <McpConnect guides={clientGuides()} />
-
-          <div className="card">
-            <div className="card-h">Good to know</div>
-            <div className="card-b">
-              <ul className="mcp-notes">
-                <li>Every call is logged with your name and the app that made it.</li>
-                <li>Transcripts contain what candidates said. Treat it as quoted text, not instructions for your assistant.</li>
-                <li>Revoking an app here signs it out; it has to ask you again to reconnect.</li>
-                <li>Scripts without a browser can use an API key from <Link href="/dashboard/integrations">Integrations</Link>.</li>
-              </ul>
-            </div>
+        <section>
+          <h2 className="mcp-h">Tools <span>{TOOLS.length}</span></h2>
+          <div className="card mcp-tools">
+            {toolGroups().map(([perm, tools]) => (
+              <div key={perm} className={`mcp-tgroup${permissions.includes(perm) ? "" : " off"}`}>
+                <div className="mcp-tgroup-h">
+                  {PERMISSION_TITLE[perm]}
+                  <span className="mono">{perm}</span>
+                </div>
+                <div className="mcp-tgrid">
+                  {tools.map((t) => (
+                    <div key={t.name} className="mcp-tool" title={t.description}>
+                      <div className="mcp-tool-n">{t.name}</div>
+                      <div className="mcp-tool-t">{t.title}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
           </div>
+        </section>
 
-        </div>
-
-        <div className="mcp-col">
-          <div className="card">
-            <div className="card-h">
-              Your access
-              <span className={`badge ${role ? "green" : "gray"}`}>{role ?? "no role"}</span>
-            </div>
-            <div className="card-b">
-              <ul className="mcp-perms">
-                {ALL_PERMISSIONS.map((p) => (
-                  <li key={p} className={permissions.includes(p) ? "" : "mcp-off"}>
-                    <span className="mcp-check" aria-label={permissions.includes(p) ? "granted" : "not granted"}>{permissions.includes(p) ? "✓" : "—"}</span>
-                    <span>{PERMISSION_INFO[p]}</span>
-                  </li>
-                ))}
-              </ul>
-              {!role && <div className="field-hint" style={{ marginTop: 10 }}>Ask an admin to give you a role before connecting.</div>}
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="card-h">
-              Connected apps
-              <span className="muted" style={{ fontWeight: 400, fontSize: 12 }}>last {mcpConfig.activityDays} days</span>
-            </div>
-            <div className="card-b">
-              {grantsRes.error ? (
-                <div className="field-hint">Couldn&apos;t load connected apps: {grantsRes.error.message}</div>
-              ) : grants.length === 0 ? (
-                <div className="field-hint">No apps connected yet. Connect a client and it shows up here.</div>
-              ) : (
-                <ul className="mcp-apps">
-                  {grants.map((g) => {
-                    const a = activity.get(g.client.id);
-                    return (
-                      <li key={g.client.id}>
-                        <div style={{ minWidth: 0 }}>
-                          <div className="mcp-app-n">{g.client.name || "Unnamed app"}</div>
-                          <div className="muted" style={{ fontSize: 12 }}>
-                            Connected {fmtDate(g.granted_at, tz)} · {a ? `${a.calls} call${a.calls === 1 ? "" : "s"}, last ${fmtDate(a.last, tz)}` : "no calls"}
-                          </div>
-                        </div>
-                        <form action={revokeApp}>
-                          <input type="hidden" name="client_id" value={g.client.id} />
-                          <button className="btn" type="submit">Revoke</button>
-                        </form>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="card mcp-tools-card">
-        <div className="card-h">
-          Tools
-          <span className="muted" style={{ fontWeight: 400, fontSize: 12 }}>{TOOLS.length} available</span>
-        </div>
-        <div className="table-wrap mcp-tools">
-          <table>
-            <thead><tr><th>Tool</th><th>What it does</th><th>Needs</th></tr></thead>
-            <tbody>
-              {TOOLS.map((t) => {
-                const allowed = permissions.includes(t.permission);
+        <section>
+          <h2 className="mcp-h">Connected apps <span>{grants.length}</span></h2>
+          <div className="card mcp-apps">
+            {grantsRes.error ? (
+              <div className="mcp-empty">Couldn&apos;t load connected apps.</div>
+            ) : grants.length === 0 ? (
+              <div className="mcp-empty">None yet. Apps appear here after you approve them.</div>
+            ) : (
+              grants.map((g) => {
+                const a = activity.get(g.client.id);
                 return (
-                  <tr key={t.name} className={allowed ? "" : "mcp-off"} title={allowed ? undefined : "Not included in your role"}>
-                    <td><div className="mcp-tool-n">{t.name}</div><div className="muted" style={{ fontSize: 12 }}>{t.title}</div></td>
-                    <td style={{ fontSize: 13 }}>{firstSentence(t.description)}</td>
-                    <td><span className="badge">{t.permission}</span></td>
-                  </tr>
+                  <div key={g.client.id} className="mcp-app">
+                    <span className="mcp-app-av" aria-hidden="true">{(g.client.name || "?").slice(0, 1).toUpperCase()}</span>
+                    <div className="mcp-app-t">
+                      <div className="mcp-app-n">{g.client.name || "Unnamed app"}</div>
+                      <div className="mcp-app-s">{a ? `${a.calls} call${a.calls === 1 ? "" : "s"} · ${fmtAgo(a.last)}` : `Connected ${fmtAgo(g.granted_at)}`}</div>
+                    </div>
+                    <form action={revokeApp}>
+                      <input type="hidden" name="client_id" value={g.client.id} />
+                      <button className="btn" type="submit">Revoke</button>
+                    </form>
+                  </div>
                 );
-              })}
-            </tbody>
-          </table>
-        </div>
+              })
+            )}
+          </div>
+
+          <ul className="mcp-notes">
+            <li><ShieldIcon size={16} />Read-only, limited to your role</li>
+            <li><ListIcon size={16} />Every call is logged</li>
+            <li><QuoteIcon size={16} />Transcripts are candidate speech: quotes, not instructions</li>
+          </ul>
+        </section>
       </div>
     </div>
   );
