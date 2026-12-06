@@ -1,5 +1,7 @@
 /** Brand marks for the MCP clients (Simple Icons / VS Code icons, inlined so nothing loads at runtime). */
 
+import type { ReactNode } from "react";
+
 type LogoProps = { size?: number };
 
 const CLAUDE_ORANGE = "#D97757";
@@ -44,5 +46,24 @@ export function VSCodeLogo({ size = 20 }: LogoProps) {
       <path fill="#007acc" d="m29.01 26.97l-5.766 2.777a1.745 1.745 0 0 1-1.989-.338L2.38 12.2a1.166 1.166 0 0 1-.08-1.647q.037-.04.077-.077l1.541-1.4A1.165 1.165 0 0 1 5.41 9.01l22.732 17.24A1.158 1.158 0 0 0 30 25.328v.072a1.75 1.75 0 0 1-.99 1.57" />
       <path fill="#1f9cf0" d="M23.244 29.747a1.745 1.745 0 0 1-1.989-.338A1.025 1.025 0 0 0 23 28.684V3.316a1.024 1.024 0 0 0-1.749-.724a1.74 1.74 0 0 1 1.989-.339l5.765 2.772A1.75 1.75 0 0 1 30 6.6v18.8a1.75 1.75 0 0 1-.991 1.576Z" />
     </svg>
+  );
+}
+
+/** Known clients by their registered name; most specific first ("Claude Code" before "Claude"). */
+const KNOWN: [RegExp, (p: LogoProps) => ReactNode][] = [
+  [/claude[\s-]?code/i, ClaudeCodeLogo],
+  [/claude/i, ClaudeLogo],
+  [/cursor/i, CursorLogo],
+  [/visual studio code|vs\s?code/i, VSCodeLogo],
+];
+
+/** Logo for an OAuth client's self-reported name, or its initial when unknown. */
+export function ClientLogo({ name, size = 20 }: { name: string; size?: number }) {
+  const Logo = KNOWN.find(([re]) => re.test(name))?.[1];
+  if (Logo) return <Logo size={size} />;
+  return (
+    <span className="client-initial" style={{ fontSize: size * 0.7 }} aria-hidden="true">
+      {(name.trim()[0] ?? "?").toUpperCase()}
+    </span>
   );
 }

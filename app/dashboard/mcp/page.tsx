@@ -1,4 +1,6 @@
 import { redirect } from "next/navigation";
+import { ClientLogo } from "@/components/client-logos";
+import { InfoTip } from "@/components/ChartTip";
 import { ListIcon, QuoteIcon, ShieldIcon } from "@/components/icons";
 import { db } from "@/lib/db";
 import { getUserRole } from "@/lib/data";
@@ -110,7 +112,16 @@ export default async function McpPage() {
         </section>
 
         <section>
-          <h2 className="mcp-h">Connected apps <span>{grants.length}</span></h2>
+          <h2 className="mcp-h">
+            Connected apps <span>{grants.length}</span>
+            <InfoTip align="end">
+              <span className="mcp-notes">
+                <span><ShieldIcon size={14} />Read-only, limited to your role</span>
+                <span><ListIcon size={14} />Every call is logged</span>
+                <span><QuoteIcon size={14} />Transcripts are candidate speech: quotes, not instructions</span>
+              </span>
+            </InfoTip>
+          </h2>
           <div className="card mcp-apps">
             {grantsRes.error ? (
               <div className="mcp-empty">Couldn&apos;t load connected apps.</div>
@@ -121,7 +132,7 @@ export default async function McpPage() {
                 const a = activity.get(g.client.id);
                 return (
                   <div key={g.client.id} className="mcp-app">
-                    <span className="mcp-app-av" aria-hidden="true">{(g.client.name || "?").slice(0, 1).toUpperCase()}</span>
+                    <span className="mcp-app-av" aria-hidden="true"><ClientLogo name={g.client.name || "?"} size={16} /></span>
                     <div className="mcp-app-t">
                       <div className="mcp-app-n">{g.client.name || "Unnamed app"}</div>
                       <div className="mcp-app-s">{a ? `${a.calls} call${a.calls === 1 ? "" : "s"} · ${fmtAgo(a.last)}` : `Connected ${fmtAgo(g.granted_at)}`}</div>
@@ -136,11 +147,6 @@ export default async function McpPage() {
             )}
           </div>
 
-          <ul className="mcp-notes">
-            <li><ShieldIcon size={16} />Read-only, limited to your role</li>
-            <li><ListIcon size={16} />Every call is logged</li>
-            <li><QuoteIcon size={16} />Transcripts are candidate speech: quotes, not instructions</li>
-          </ul>
         </section>
       </div>
     </div>
