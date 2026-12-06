@@ -241,6 +241,13 @@ audio { width: 100%; margin-top: 4px; }
 .usage-block { border: 1px solid var(--border); margin-bottom: 12px; }
 .usage-block .uh { padding: 10px 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; background: var(--panel); }
 .usage-block .uh .um { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+.usage-block .uh { gap: 12px; }
+.usage-block .uh strong { margin-right: auto; }
+.usage-block .uh .uc { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); min-width: 64px; text-align: right; }
+.usage-total { display: flex; align-items: center; gap: 20px; border: 1px solid var(--border); background: var(--panel); padding: 12px 14px; margin-bottom: 12px; }
+.usage-total .v { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.usage-total .l { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted-2); }
+.usage-total p { margin: 0; font-size: 12px; line-height: 1.5; }
 .usage-block .ub { padding: 12px 14px; }
 
 /* ── Analysis tab — teal-accented cards ──────────────────── */
@@ -368,12 +375,15 @@ audio { width: 100%; margin-top: 4px; }
   background: var(--tip-bg); color: #fff; font-size: 12px; line-height: 1.5;
   padding: 12px 14px; min-width: 220px; pointer-events: none;
   box-shadow: 0 4px 16px rgba(0,0,0,.18);
+  text-transform: none; letter-spacing: 0; font-weight: 400;
 }
+.tip-cost { min-width: 300px; }
 .tip-box-end { left: auto; right: 0; }
 .tip-row { display: flex; justify-content: space-between; gap: 16px; padding: 2px 0; color: rgba(255,255,255,.75); }
 .tip-row span:last-child { color: #fff; font-variant-numeric: tabular-nums; }
 .tip-total { border-top: 1px solid rgba(255,255,255,.15); margin-top: 4px; padding-top: 4px; }
 .tip-total span { color: #fff !important; font-weight: 600; }
+.tip-note { margin-top: 8px; color: rgba(255,255,255,.55); font-size: 11px; line-height: 1.4; }
 
 
 /* ── Live indicator ──────────────────────────────────────── */

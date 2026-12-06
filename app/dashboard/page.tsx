@@ -43,10 +43,7 @@ export default async function SessionsPage({
         abandoned={stats.abandoned}
         withIssues={stats.withIssues}
         avgDuration={stats.avgDurationSec != null ? fmtDuration(stats.avgDurationSec) : "—"}
-        estimatedCostUsd={stats.estimatedCostUsd}
-        llmByModel={stats.llmByModel}
-        ttsByModel={stats.ttsByModel}
-        sttStats={stats.sttStats}
+        cost={stats.cost}
         responseP50={responseTime?.p50 ?? null}
         responseP90={responseTime?.p90 ?? null}
         responseHref={`/dashboard/analytics?period=${period ?? "all"}`}

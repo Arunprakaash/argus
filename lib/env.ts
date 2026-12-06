@@ -44,6 +44,9 @@ export const env = {
   awsSecretAccessKey: () => optional("AWS_SECRET_ACCESS_KEY", ""),
 
   openaiApiKey: () => required("OPENAI_API_KEY"),
+
+  /** Where LiveKit publishes its price list (their docs MCP server). */
+  livekitPricingUrl: () => optional("LIVEKIT_PRICING_URL", "https://docs.livekit.io/mcp/"),
 };
 
 /** Positive integer env var with a default; invalid values fall back. */
