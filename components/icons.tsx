@@ -60,4 +60,7 @@ export const MonitorIcon = (p: P) => <Icon {...p}><rect x="2" y="3" width="20" h
 export const MoreIcon = (p: P) => <Icon {...p}><circle cx="5" cy="12" r="1" /><circle cx="12" cy="12" r="1" /><circle cx="19" cy="12" r="1" /></Icon>;
 export const PencilIcon = (p: P) => <Icon {...p}><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5Z" /></Icon>;
 export const RefreshIcon = (p: P) => <Icon {...p}><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8" /><path d="M21 3v5h-5M3 21v-5h5" /></Icon>;
+export const FilterIcon = (p: P) => <Icon {...p}><path d="M3 5h18l-7 8.5V19l-4 2v-7.5Z" /></Icon>;
+export const ArrowUpIcon = (p: P) => <Icon {...p}><path d="M12 19V5M6 11l6-6 6 6" /></Icon>;
+export const ChatIcon = (p: P) => <Icon {...p}><path d="M4 5h16v11H9l-5 4Z" /></Icon>;
 export const XIcon = (p: P) => <Icon {...p}><path d="M18 6 6 18M6 6l12 12" /></Icon>;
