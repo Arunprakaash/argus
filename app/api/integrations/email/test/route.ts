@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireDashboardUser, unauthorizedResponse } from "@/lib/auth-dashboard";
 import { buildAlertLines, sendResendEmail } from "@/lib/notifications";
 
 const SAMPLE: Parameters<typeof buildAlertLines>[0] = {
@@ -19,6 +20,7 @@ const SAMPLE: Parameters<typeof buildAlertLines>[0] = {
 };
 
 export async function POST(req: NextRequest) {
+  if (!(await requireDashboardUser())) return unauthorizedResponse();
   const { to } = await req.json();
   if (!to) return NextResponse.json({ error: "to required" }, { status: 400 });
 
