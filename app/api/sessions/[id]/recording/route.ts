@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { requireSessionOrApiKey } from "@/lib/api-key";
+import { unauthorizedResponse } from "@/lib/auth-dashboard";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 
@@ -7,7 +9,8 @@ export const dynamic = "force-dynamic";
 
 // Mint a short-lived signed URL for the session's audio recording.
 // The raw bucket object is never exposed directly.
-export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  if (!(await requireSessionOrApiKey(req))) return unauthorizedResponse();
   const { id } = await ctx.params;
   const supabase = db();
 
