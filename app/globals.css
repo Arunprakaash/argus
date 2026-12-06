@@ -1236,13 +1236,13 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--accen
 .fn-check-h { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .fn-check-n { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; }
 .fn-check-n svg { color: var(--muted); }
-.fn-state { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text); cursor: help; }
-.fn-check-e { font-size: 12px; color: var(--muted-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fn-rate { font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; cursor: help; }
+.fn-check-e { font-size: 12px; color: var(--rt-critical-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fn-check-e .mono { font-size: 11px; }
 
 .up-sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex-shrink: 0; background: var(--up-none); }
 .up-sw.ok { background: var(--up-ok); } .up-sw.warn { background: var(--up-warn); } .up-sw.bad { background: var(--up-bad); }
-.up { position: relative; }
+
 .up-bars { position: relative; display: flex; gap: 2px; height: 34px; }
 .up-d { flex: 1; min-width: 2px; border-radius: 2px; background: var(--up-none); transition: opacity .1s; }
 .up-d.ok { background: var(--up-ok); } .up-d.warn { background: var(--up-warn); } .up-d.bad { background: var(--up-bad); }
@@ -1258,10 +1258,7 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--accen
 .up-tip b { font-weight: 650; }
 .up-tip span { display: inline-flex; align-items: center; gap: 6px; }
 .up-tip-n { color: rgba(255,255,255,.75); }
-.up-axis { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 12px; color: var(--muted-2); }
-.up-axis i { flex: 1; height: 1px; background: var(--border); }
-.up-rate { color: var(--muted); font-weight: 600; }
 /* Narrow screens keep the most recent 30 days. */
-@media (max-width: 700px) { .up-d:nth-child(-n+60) { display: none; } .up-axis span:first-child { visibility: hidden; } }
+@media (max-width: 700px) { .up-d:nth-child(-n+60) { display: none; } }
 .fn-foot { padding: 10px 16px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted-2); }
 .ig-na { color: var(--muted-2); }

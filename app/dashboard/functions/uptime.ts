@@ -19,3 +19,10 @@ export const LEVEL_TEXT: Record<DayLevel, string> = {
   bad: "Mostly failed",
   none: "No runs",
 };
+
+/** Success share of runs; never rounds a rate with failures up to 100%. Null when nothing ran. */
+export function successRate(days: { ok: number; failed: number }[]) {
+  const ok = days.reduce((n, d) => n + d.ok, 0);
+  const runs = days.reduce((n, d) => n + d.ok + d.failed, 0);
+  return runs ? `${Math.floor((ok / runs) * 1000) / 10}%` : null;
+}
