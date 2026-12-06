@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Avatar from "@/components/Avatar";
+import Select, { type SelectOption } from "@/components/Select";
 import Sheet from "@/components/Sheet";
 import { CopyIcon, GridIcon, MailIcon, PlusIcon, RefreshIcon, TrashIcon, XIcon } from "@/components/icons";
 import { displayName } from "@/lib/people";
@@ -92,9 +93,9 @@ export default function MembersClient({
                   {locked ? (
                     <span className="set-meta" style={{ minWidth: 84, textAlign: "right" }}>{ROLE_INFO[m.role].title}</span>
                   ) : (
-                    <select className="set-sel" aria-label={`Role of ${displayName(m)}`} value={m.role} onChange={(e) => run(setOrgRole(orgId, m.id, e.target.value))}>
-                      {roleOptions(m.role).map((r) => <option key={r} value={r}>{ROLE_INFO[r].title}</option>)}
-                    </select>
+                    <Select label={`Role of ${displayName(m)}`} value={m.role}
+                      options={roleOptions(m.role).map((r) => ({ value: r, label: ROLE_INFO[r].title }))}
+                      onChange={(r) => run(setOrgRole(orgId, m.id, r))} />
                   )}
                   {canMembers && (
                     <button type="button" className="icon-act danger" title="Remove" aria-label={`Remove ${displayName(m)}`}
@@ -168,17 +169,19 @@ export default function MembersClient({
   );
 }
 
+const GRANT_OPTIONS: SelectOption<WorkspaceRole | "">[] = [
+  { value: "", label: "No access" },
+  ...WORKSPACE_ROLES.map((r) => ({ value: r, label: WORKSPACE_ROLE_INFO[r].title })),
+];
+
 function GrantList({ workspaces, grants, onChange }: { workspaces: Ws[]; grants: Grants; onChange: (workspaceId: string, role: WorkspaceRole | null) => void }) {
   return (
     <div className="set-grants">
       {workspaces.map((w) => (
         <div key={w.id} className="set-grant">
           <span className={grants[w.id] ? "" : "muted"}>{w.name}</span>
-          <select className="set-sel" aria-label={`Access to ${w.name}`} value={grants[w.id] ?? ""}
-            onChange={(e) => onChange(w.id, (e.target.value || null) as WorkspaceRole | null)}>
-            <option value="">No access</option>
-            {WORKSPACE_ROLES.map((r) => <option key={r} value={r}>{WORKSPACE_ROLE_INFO[r].title}</option>)}
-          </select>
+          <Select label={`Access to ${w.name}`} value={grants[w.id] ?? ""} options={GRANT_OPTIONS}
+            onChange={(r) => onChange(w.id, r || null)} />
         </div>
       ))}
     </div>

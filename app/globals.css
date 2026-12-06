@@ -86,6 +86,8 @@ a { color: inherit; text-decoration: none; }
 .side-tip { display: none; position: absolute; top: calc(100% + 6px); left: 4px; z-index: 60; white-space: nowrap; padding: 4px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--border-strong); color: var(--text); font-size: 12px; font-weight: 500; align-items: center; gap: 6px; pointer-events: none; }
 .side-tip kbd { font: inherit; font-size: 11px; color: var(--muted); }
 .side-toggle:hover .side-tip, .side-toggle:focus-visible .side-tip { display: inline-flex; }
+/* In the open sidebar the toggle sits at its right edge: grow the tip leftwards so the sidebar doesn't clip it. */
+.sidebar:not(.peek) .side-tip { left: auto; right: 0; }
 .side-div { width: 1px; height: 18px; background: var(--border-strong); margin: 0 4px 0 2px; }
 .an-h { font-size: 15px; font-weight: 700; margin: 18px 0 10px; }
 
@@ -1359,7 +1361,7 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--accen
 .me-t { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
 .me-t b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .me-t small { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.side-foot .pop { left: 8px; right: 8px; bottom: calc(100% - 2px); }
+.pop-side { position: fixed; width: 240px; }
 .pop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; font-size: 13px; color: var(--muted); }
 .seg { display: inline-flex; align-self: flex-start; border: 1px solid var(--border-strong); }
 .seg button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; border: 0; background: none; color: var(--muted-2); cursor: pointer; }
@@ -1375,7 +1377,6 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--accen
 .av-xs { width: 18px; height: 18px; font-size: 9px; }
 
 /* ── Settings pages ───────────────────────────────────────── */
-.set { max-width: 860px; }
 .set-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
 .set-head h1 { margin: 0; }
 .set-sec { margin-bottom: 32px; }
@@ -1394,7 +1395,18 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--accen
 .set-you { font-weight: 400; color: var(--muted-2); }
 .set-meta { font-size: 13px; color: var(--muted); white-space: nowrap; }
 .set-ctl { display: flex; gap: 6px; align-items: center; }
-.set-sel { padding: 5px 8px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; }
+/* Select (components/Select.tsx): the app's dropdown, not the browser's. */
+.sel-wrap { display: inline-flex; }
+.sel-wrap.block { display: flex; }
+.sel { display: inline-flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 104px; height: 30px; padding: 0 8px 0 10px; border: 1px solid var(--border-strong); background: var(--bg); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.sel svg { flex-shrink: 0; color: var(--muted); }
+.sel:hover { border-color: var(--muted-2); }
+.sel:focus-visible, .sel[aria-expanded="true"] { outline: none; border-color: var(--accent); }
+.sel:disabled { opacity: .5; cursor: default; }
+.sel-block { width: 100%; height: 38px; padding: 0 10px 0 .7rem; }
+.sel-v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sel-list { position: fixed; max-height: 280px; overflow-y: auto; }
+.pop-item.active { background: var(--panel-2); }
 .set-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border: 1px solid var(--border); background: none; font: inherit; font-size: 12px; color: var(--muted); cursor: pointer; white-space: nowrap; }
 .set-chip:hover { border-color: var(--border-strong); color: var(--text); }
 .set-chip.static { cursor: default; }

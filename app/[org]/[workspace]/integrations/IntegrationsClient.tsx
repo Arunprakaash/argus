@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
+import Select from "@/components/Select";
 import Sheet from "@/components/Sheet";
 import Switch from "@/components/Switch";
 import { CopyIcon, KeyIcon, MailIcon, PlusIcon, SearchIcon, WebhookIcon } from "@/components/icons";
@@ -430,19 +431,19 @@ function LiveKitSheet({ settings, plans, onClose, onSave }: {
         <input className="inp" type="url" value={value} placeholder="https://cloud.livekit.io/projects/p_…" onChange={(e) => setValue(e.target.value)} autoFocus />
         <span className="field-hint">Your project page in LiveKit Cloud. Alert links use the LiveKit session id (<span className="mono">RM_…</span>).</span>
       </label>
-      <label className="field-group">
+      <div className="field-group">
         <span className="field-label">Plan</span>
-        <select className="inp" value={plan} onChange={(e) => setPlan(e.target.value)} disabled={!plans.length}>
-          <option value="">Not set</option>
-          {plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-          {plan && !plans.some((p) => p.id === plan) && <option value={plan}>{plan}</option>}
-        </select>
+        <Select block label="Plan" value={plan} onChange={setPlan} disabled={!plans.length} options={[
+          { value: "", label: "Not set" },
+          ...plans.map((p) => ({ value: p.id, label: p.name })),
+          ...(plan && !plans.some((p) => p.id === plan) ? [{ value: plan, label: plan }] : []),
+        ]} />
         <span className="field-hint">
           {plans.length
             ? "Costs use LiveKit's published prices for this plan, applied to the usage LiveKit reports per session."
             : "LiveKit's price list is unavailable right now, so plans can't be listed."}
         </span>
-      </label>
+      </div>
     </Sheet>
   );
 }

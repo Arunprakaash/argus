@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { displayName } from "@/lib/people";
@@ -13,7 +14,17 @@ export type AccountViewer = { email: string; name: string | null; avatarUrl: str
 /** The signed-in person at the bottom of the sidebar: theme and sign out. */
 export default function AccountMenu({ viewer }: { viewer: AccountViewer }) {
   const router = useRouter();
-  const { open, toggle, ref } = usePopover();
+  const { open, setOpen, ref } = usePopover();
+  // Opens beside the sidebar, bottom-aligned with the button. Fixed, because
+  // the sidebar scrolls and would clip it.
+  const [pos, setPos] = useState({ left: 0, bottom: 0 });
+
+  function toggle(e: React.MouseEvent<HTMLButtonElement>) {
+    const r = e.currentTarget.getBoundingClientRect();
+    const edge = e.currentTarget.closest("aside")?.getBoundingClientRect().right ?? r.right;
+    setPos({ left: edge + 6, bottom: window.innerHeight - r.bottom });
+    setOpen((o) => !o);
+  }
 
   async function signOut() {
     await supabaseBrowser().auth.signOut();
@@ -24,7 +35,7 @@ export default function AccountMenu({ viewer }: { viewer: AccountViewer }) {
   return (
     <div ref={ref}>
       {open && (
-        <div className="pop" role="menu">
+        <div className="pop pop-side" role="menu" style={pos}>
           <div className="pop-row">
             Theme
             <ThemeToggle />
