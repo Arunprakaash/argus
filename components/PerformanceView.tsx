@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { ResponseTimeStats } from "@/lib/data";
-import { STAGES, fmtSec, SLOW_SEC } from "@/lib/response-time";
+import { STAGES, fmtSec, latencyLevel, SLOW_SEC } from "@/lib/response-time";
 import { useChartTip, InfoTip } from "./ChartTip";
 import { displayName } from "@/lib/format";
 
@@ -150,18 +150,51 @@ function Breakdown({ stats }: { stats: ResponseTimeStats }) {
 
 const niceName = (n: string | null) => displayName(n) ?? "Unknown";
 
-/* ── Slowest sessions: name + one number + a bar to compare ──────────────── */
+/* ── Slowest sessions: median dot, line out to the slowest reply, shared scale with the slow mark ── */
 function Slowest({ worst }: { worst: ResponseTimeStats["worst"] }) {
-  const max = Math.max(1, ...worst.map((w) => w.p50));
+  const tip = useChartTip();
+  const rows = worst.slice(0, 6);
+  const top = Math.max(SLOW_SEC + 1, Math.ceil(Math.max(...rows.map((w) => w.max))));
+  const at = (v: number) => `${(Math.min(v, top) / top) * 100}%`;
   return (
     <div className="pf-list">
-      {worst.slice(0, 6).map((w) => (
-        <Link key={w.id} href={`/dashboard/sessions/${w.id}?tab=response-time`} prefetch={false} className="pf-row">
+      <div className="pf-axis" aria-hidden="true">
+        <span />
+        <span className="pf-track">
+          <span className="pf-axis-l" style={{ left: "0%" }}>0</span>
+          <span className="pf-axis-l slow" style={{ left: at(SLOW_SEC) }}>{SLOW_SEC}s slow</span>
+          <span className="pf-axis-l" style={{ left: "100%" }}>{top}s</span>
+        </span>
+        <span />
+      </div>
+      {rows.map((w) => (
+        <Link
+          key={w.id}
+          href={`/dashboard/sessions/${w.id}?tab=response-time`}
+          prefetch={false}
+          className="pf-row"
+          onMouseMove={(e) => tip.show(e, {
+            title: niceName(w.name),
+            rows: [
+              { label: "Median reply", value: fmtSec(w.p50) },
+              { label: "Slowest reply", value: fmtSec(w.max) },
+              { label: "Slow replies", value: `${w.slow} of ${w.n}` },
+            ],
+            note: fmtDay(w.created_at.slice(0, 10), true),
+          })}
+          onMouseLeave={tip.hide}
+        >
           <span className="pf-name">{niceName(w.name)}</span>
-          <span className="pf-meter"><i style={{ width: `${(w.p50 / max) * 100}%` }} /></span>
+          <span className="pf-track" aria-hidden="true">
+            <i className="pf-slow" style={{ left: at(SLOW_SEC) }} />
+            <i className="pf-range" style={{ left: at(w.p50), width: `calc(${at(w.max)} - ${at(w.p50)})` }} />
+            <i className="pf-cap" style={{ left: at(w.max) }} />
+            <i className={`pf-dot ${latencyLevel(w.p50)}`} style={{ left: at(w.p50) }} />
+          </span>
           <b>{fmtSec(w.p50)}</b>
         </Link>
       ))}
+      {tip.node}
     </div>
   );
 }
@@ -206,7 +239,7 @@ export default function PerformanceView({ stats }: { stats: ResponseTimeStats })
           <div className="card-b"><Breakdown stats={stats} /></div>
         </section>
         <section className="card pf-card">
-          <div className="card-h"><span>Slowest sessions</span><span className="muted pf-hint">median reply</span></div>
+          <div className="card-h"><span>Slowest sessions</span><span className="muted pf-hint pf-key"><i className="pf-key-dot" />median<i className="pf-key-line" />slowest reply</span></div>
           <div className="card-b pf-list-wrap"><Slowest worst={stats.worst} /></div>
         </section>
       </div>

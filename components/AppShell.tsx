@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import ArgusMark from "./ArgusMark";
 import Breadcrumbs from "./Breadcrumbs";
 import SignOutButton from "./SignOutButton";
 import KeyboardShortcuts from "./KeyboardShortcuts";
@@ -90,10 +91,7 @@ export default function AppShell({ email, tz, collapsed: initial = false, childr
           <div className="side-head">
             {peek && toggleButton(true)}
             {!peek && <Link href="/dashboard" className="brand-t">
-              <svg width="22" height="14" viewBox="0 0 32 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
-                <polyline points="0,10 6,10 8,2 10,18 12,6 14,10 20,10" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
-                <line x1="20" y1="10" x2="26" y2="10" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" opacity="0.35"/>
-              </svg>
+              <ArgusMark />
               Argus
             </Link>}
             {!collapsed && toggleButton(true)}

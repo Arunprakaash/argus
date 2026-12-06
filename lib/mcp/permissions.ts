@@ -13,10 +13,10 @@ export const ALL_PERMISSIONS = Object.values(PERMISSIONS) as Permission[];
 
 /** Shown on the consent screen and the MCP page. */
 export const PERMISSION_INFO: Record<Permission, string> = {
-  "sessions:read": "See interview sessions, outcomes, flags, analysis verdicts and response-time stats",
-  "transcripts:read": "Read candidate and agent transcripts",
+  "sessions:read": "Outcomes, flags, verdicts and response times",
+  "transcripts:read": "What candidates and the agent said",
   "notes:write": "Add QA notes to sessions",
-  "analysis:run": "Re-run session analysis",
+  "analysis:run": "Run a session's analysis again",
 };
 
 /** One-word names for chips and group headings. */

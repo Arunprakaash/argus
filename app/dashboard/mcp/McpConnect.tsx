@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { CheckIcon, CopyIcon, PlugIcon } from "@/components/icons";
 import type { ClientGuide } from "@/lib/mcp/clients";
-import { ClaudeCodeLogo, ClaudeLogo, CursorLogo, VSCodeLogo } from "./client-logos";
+import { ClaudeCodeLogo, ClaudeLogo, CursorLogo, VSCodeLogo } from "@/components/client-logos";
 
 const CLIENT_ICON: Record<ClientGuide["id"], ReactNode> = {
   claude: <ClaudeLogo />,
