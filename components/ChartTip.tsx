@@ -42,3 +42,24 @@ export function useChartTip() {
 
   return { show, hide, node };
 }
+
+/** Small ⓘ that explains a metric on hover/focus, so the page itself stays label-only. */
+export function InfoTip({ children, align = "start" }: { children: ReactNode; align?: "start" | "end" }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span
+      className="info-tip"
+      tabIndex={0}
+      onMouseEnter={() => setOpen(true)}
+      onMouseLeave={() => setOpen(false)}
+      onFocus={() => setOpen(true)}
+      onBlur={() => setOpen(false)}
+      aria-label="More info"
+    >
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <circle cx="12" cy="12" r="10" /><line x1="12" y1="16" x2="12" y2="12" /><line x1="12" y1="8" x2="12.01" y2="8" />
+      </svg>
+      {open && <span className={`tip-box info-tip-box${align === "end" ? " tip-box-end" : ""}`} role="tooltip">{children}</span>}
+    </span>
+  );
+}

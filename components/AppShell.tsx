@@ -51,6 +51,11 @@ export default function AppShell({ email, tz, children }: { email: string; tz: s
                   <line x1="3.5" y1="6" x2="3.51" y2="6" /><line x1="3.5" y1="12" x2="3.51" y2="12" /><line x1="3.5" y1="18" x2="3.51" y2="18" />
                 </svg>
               </NavLink>
+              <NavLink href="/dashboard/performance" label="Performance">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 14l4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" />
+                </svg>
+              </NavLink>
               <NavLink href="/dashboard/integrations" label="Integrations">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />

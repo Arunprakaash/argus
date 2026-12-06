@@ -108,12 +108,12 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
         </div>
         <div className="card-b">
           <div className="tl-legend">
-            <span><i className="tl-key cand" />Candidate speaking</span>
-            <span><i className="tl-key agent" />Agent speaking</span>
-            <span><i className="tl-key think" />Agent thinking</span>
+            <span><i className="tl-key cand" />Candidate</span>
+            <span><i className="tl-key agent" />Agent</span>
+            <span><i className="tl-key think" />Thinking</span>
             <span><i className="tl-key wait" />Reply wait</span>
-            <span><i className="tl-key wait slow" />Slow ({"≥"}3 s)</span>
-            <span><i className="tl-key wait very" />Very slow ({"≥"}5 s)</span>
+            <span><i className="tl-key wait slow" />3s+</span>
+            <span><i className="tl-key wait very" />5s+</span>
           </div>
           <div className="tl-frame">
             <div className="tl-labels" style={{ width: LABEL_W }}>

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { STAGES, latencyLevel, quantile, fmtSec, toolLabel, SLOW_SEC, type Reply } from "@/lib/response-time";
-import { useChartTip } from "./ChartTip";
+import { useChartTip, InfoTip } from "./ChartTip";
 
 export function LatencyMark({ sec }: { sec: number }) {
   const lvl = latencyLevel(sec);
@@ -31,7 +31,7 @@ export function StageLegend() {
   return (
     <div className="rt-legend">
       {STAGES.map((s) => (
-        <span key={s.key}><i className="rt-key" style={{ background: s.color }} />{s.label}</span>
+        <span key={s.key} title={s.label}><i className="rt-key" style={{ background: s.color }} />{s.short}</span>
       ))}
     </div>
   );
@@ -79,28 +79,19 @@ export default function ResponseTimePanel({ replies }: { replies: Reply[] }) {
   return (
     <div className="rt-panel">
       <div className="verdict-strip rt-strip">
-        <div className="vtile"><div className="vt-l">Typical reply</div><div className="vt-v">{fmtSec(stats.p50)}</div></div>
+        <div className="vtile"><div className="vt-l">Typical reply <InfoTip>Median time from the candidate finishing speaking to the agent replying. About {fmtSec(stats.waitAvg)} of each reply is the agent’s fixed pause to be sure the candidate has finished.</InfoTip></div><div className="vt-v">{fmtSec(stats.p50)}</div></div>
         <div className="vtile"><div className="vt-l">Slowest reply</div><div className="vt-v">{fmtSec(stats.max)}</div></div>
         <div className="vtile"><div className="vt-l">{SLOW_SEC} s or slower</div><div className="vt-v">{stats.slow} of {replies.length}</div></div>
         <div className="vtile"><div className="vt-l">Waited on a tool call</div><div className="vt-v">{stats.withTools} of {replies.length}</div></div>
       </div>
 
-      {stats.waitAvg >= 1 && (
-        <div className="rt-note">
-          <b>{fmtSec(stats.waitAvg)} of each reply is the agent waiting</b> to be sure the candidate has finished. That
-          is the agent’s endpointing setting (min/max delay), not the model. Shorter waits reply faster but risk cutting
-          candidates off.
-          {stats.withTools > 0 && <> {stats.withTools} {stats.withTools === 1 ? "reply" : "replies"} also waited on a tool call.</>}
-        </div>
-      )}
 
       <div className="card">
         <div className="card-h">
-          <span>Every reply, step by step</span>
-          <span className="muted" style={{ fontWeight: 400, fontSize: 12 }}>Hover for the breakdown · click to see what was said</span>
+          <span>Every reply</span>
+          <StageLegend />
         </div>
         <div className="card-b">
-          <StageLegend />
           <div className="rt-wf">
             <div className="rt-wf-axis">
               <span />

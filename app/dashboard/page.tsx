@@ -1,5 +1,4 @@
 import { listSessions, getDashboardStats, getResponseTimeStats, PAGE_SIZE } from "@/lib/data";
-import ResponseTimeCard from "@/components/ResponseTimeCard";
 import { getSemanticSearchSettings } from "@/lib/settings";
 import SessionsFilter from "@/components/SessionsFilter";
 import LiveIndicator from "@/components/LiveIndicator";
@@ -50,9 +49,8 @@ export default async function SessionsPage({
         sttStats={stats.sttStats}
         responseP50={responseTime?.p50 ?? null}
         responseP90={responseTime?.p90 ?? null}
+        responseHref={`/dashboard/performance?period=${period ?? "all"}`}
       />
-
-      {responseTime && responseTime.n > 0 && <ResponseTimeCard stats={responseTime} />}
 
       <Suspense>
         <SessionsFilter
