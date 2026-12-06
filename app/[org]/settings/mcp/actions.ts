@@ -10,5 +10,5 @@ export async function revokeApp(formData: FormData) {
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.oauth.revokeGrant({ clientId });
   if (error) throw new Error(error.message);
-  revalidatePath("/[org]/[workspace]/mcp", "page");
+  revalidatePath("/[org]/settings/mcp", "page");
 }
