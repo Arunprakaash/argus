@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import GoogleButton from "@/components/GoogleButton";
+import { AUTH_PATHS, MIN_PASSWORD, callbackUrl } from "@/lib/auth-paths";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { acceptInvite, signUpWithInvite } from "./actions";
 
@@ -26,10 +28,7 @@ export default function InviteActions({ token, email, signedIn }: { token: strin
     setError(null);
     const { error } = await supabaseBrowser().auth.signInWithOAuth({
       provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(here)}`,
-        queryParams: { login_hint: email },
-      },
+      options: { redirectTo: callbackUrl(window.location.origin, here), queryParams: { login_hint: email } },
     });
     if (error) setError(error.message);
   }
@@ -37,26 +36,36 @@ export default function InviteActions({ token, email, signedIn }: { token: strin
   if (signedIn) {
     return (
       <>
-        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => done(acceptInvite(token))}>
+        <button type="button" className="btn btn-primary auth-submit" disabled={busy} onClick={() => done(acceptInvite(token))}>
           {busy ? "Joining…" : "Accept invitation"}
         </button>
-        {error && <span className="set-msg err">{error}</span>}
+        {error && <p className="auth-msg err" role="alert">{error}</p>}
       </>
     );
   }
 
   return (
     <>
-      <button type="button" className="btn" onClick={google}>Continue with Google</button>
-      <div className="auth-or">or</div>
-      <form className="set-form" onSubmit={(e) => { e.preventDefault(); done(signUpWithInvite(token, { name, password })); }}>
-        <input className="inp" value={email} disabled aria-label="Email" />
-        <input className="inp" placeholder="Your name" autoComplete="name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-        <input className="inp" type="password" required minLength={8} placeholder="Password, 8+ characters" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Joining…" : "Join"}</button>
+      <GoogleButton onClick={google} />
+      <div className="auth-or">or create a password</div>
+      <form className="auth-form" onSubmit={(e) => { e.preventDefault(); done(signUpWithInvite(token, { name, password })); }}>
+        <div className="auth-field">
+          <label htmlFor="email">Email</label>
+          <input id="email" className="inp" value={email} readOnly autoComplete="username" />
+        </div>
+        <div className="auth-field">
+          <label htmlFor="name">Your name</label>
+          <input id="name" className="inp" autoComplete="name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="auth-field">
+          <label htmlFor="password">Password</label>
+          <input id="password" className="inp" type="password" required minLength={MIN_PASSWORD} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <span className="auth-hint">At least {MIN_PASSWORD} characters.</span>
+        </div>
+        {error && <p className="auth-msg err" role="alert">{error}</p>}
+        <button type="submit" className="btn btn-primary auth-submit" disabled={busy}>{busy ? "Joining…" : "Create account and join"}</button>
       </form>
-      {error && <span className="set-msg err">{error}</span>}
-      <p style={{ fontSize: 13 }}>Have an account? <a href={`/login?next=${encodeURIComponent(here)}`} style={{ textDecoration: "underline" }}>Sign in</a></p>
+      <p className="auth-alt">Already have an account? <a href={`${AUTH_PATHS.signIn}?next=${encodeURIComponent(here)}`}>Sign in</a></p>
     </>
   );
 }

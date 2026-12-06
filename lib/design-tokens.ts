@@ -35,6 +35,9 @@ export const TOKEN_GROUPS: TokenGroup[] = [
       { name: "primary", use: "Primary button, switch on, progress" },
       { name: "primary-hover", use: "Primary button hover" },
       { name: "on-primary", use: "Text on a primary fill", kind: "text" },
+      { name: "brand", use: "Brand panel on sign-in pages" },
+      { name: "on-brand", use: "Text on the brand panel", kind: "text" },
+      { name: "on-brand-muted", use: "Secondary text on the brand panel", kind: "text" },
     ],
   },
   {
