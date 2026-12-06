@@ -1,8 +1,9 @@
 import { db } from "./db";
 import { env } from "./env";
-import { mentionText } from "./mentions";
+import { mentionChip, renderEmailCard, lines } from "./email-card";
+import { mentionParts, mentionText } from "./mentions";
 import { sendResendEmail } from "./notifications";
-import { displayName } from "./people";
+import { displayName, initials } from "./people";
 import type { Person } from "./people-db";
 
 // Server side of @mentions: one inbox row per person mentioned, and an email
@@ -38,12 +39,27 @@ export async function emailMentions(opts: {
   const name = (id: string) => { const p = opts.people.get(id); return p ? displayName(p) : undefined; };
   const quote = mentionText(opts.body, name).split("\n").map((l) => `> ${l}`).join("\n");
   const link = `${env.appUrl()}${noteHref(opts.ws.path, opts.sessionId, opts.noteId)}`;
+  const subject = `${opts.actor} mentioned you on ${session}`;
+  const text = [`${opts.actor} mentioned you on ${session} in ${opts.ws.name}:`, "", quote, "", `Open the thread: ${link}`].join("\n");
 
   const results = await Promise.allSettled(opts.userIds.map((id) => {
     const to = opts.people.get(id)?.email;
     if (!to) return Promise.resolve();
-    return sendResendEmail(to, `${opts.actor} mentioned you in Argus`,
-      [`${opts.actor} mentioned you on ${session} in ${opts.ws.name}:`, "", quote, "", `Open the thread: ${link}`].join("\n"));
+    const html = renderEmailCard({
+      preheader: mentionText(opts.body, name).replace(/\s+/g, " ").slice(0, 140),
+      actor: { name: opts.actor, initials: initials({ name: opts.actor }) },
+      title: `${opts.actor} mentioned you`,
+      strong: [opts.actor],
+      context: `${session} · ${opts.ws.name}`,
+      quote: {
+        html: mentionParts(opts.body)
+          .map((part) => (typeof part === "string" ? lines(part).html : mentionChip(name(part.id) ?? "someone", part.id === id).html))
+          .join(""),
+      },
+      cta: { label: "Open thread", url: link },
+      footer: `You're getting this because ${opts.actor} mentioned you in a note on Argus.`,
+    });
+    return sendResendEmail(to, subject, text, html);
   }));
   for (const r of results) if (r.status === "rejected") console.error("mention email:", r.reason);
 }

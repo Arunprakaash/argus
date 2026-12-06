@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from "crypto";
 import { db } from "./db";
 import { env } from "./env";
+import { renderEmailCard } from "./email-card";
 import { sendResendEmail } from "./notifications";
+import { initials } from "./people";
 import { isOrgRole, isWorkspaceRole, ROLE_INFO, type OrgRole, type WorkspaceRole } from "./permissions";
 
 // Invitation links carry a random token; the database keeps only its SHA-256.
@@ -75,13 +77,26 @@ export async function invitationByToken(token: string): Promise<InvitationView |
 /** Email the link when Resend is configured. Returns whether an email went out. */
 export async function sendInviteEmail(opts: { to: string; token: string; orgName: string; inviter: string; role: OrgRole }): Promise<boolean> {
   if (!process.env.RESEND_API_KEY) return false;
+  const url = inviteUrl(opts.token);
+  const role = ROLE_INFO[opts.role].title.toLowerCase();
+  const expiry = `The link works for ${INVITE_TTL_DAYS} days and only for ${opts.to}.`;
   const text = [
-    `${opts.inviter} invited you to join ${opts.orgName} on Argus as ${ROLE_INFO[opts.role].title.toLowerCase()}.`,
+    `${opts.inviter} invited you to join ${opts.orgName} on Argus as ${role}.`,
     "",
-    `Accept the invitation: ${inviteUrl(opts.token)}`,
+    `Accept the invitation: ${url}`,
     "",
-    `The link works for ${INVITE_TTL_DAYS} days and only for ${opts.to}.`,
+    expiry,
   ].join("\n");
-  await sendResendEmail(opts.to, `Join ${opts.orgName} on Argus`, text);
+  const html = renderEmailCard({
+    preheader: `${opts.inviter} invited you to join ${opts.orgName} on Argus.`,
+    actor: { name: opts.inviter, initials: initials({ name: opts.inviter }) },
+    title: `${opts.inviter} invited you to join ${opts.orgName}`,
+    strong: [opts.inviter, opts.orgName],
+    context: `On Argus, as ${role}`,
+    body: expiry,
+    cta: { label: "Accept invitation", url },
+    footer: "If you weren't expecting this, you can ignore it.",
+  });
+  await sendResendEmail(opts.to, `Join ${opts.orgName} on Argus`, text, html);
   return true;
 }
