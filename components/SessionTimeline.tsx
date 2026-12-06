@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { LocalTime } from "@/components/timezone";
 import { STAGES, latencyLevel, fmtSec, fmtClock, toolLabel, type Activity, type Marker } from "@/lib/response-time";
 import { useChartTip } from "./ChartTip";
@@ -8,7 +8,19 @@ import { useChartTip } from "./ChartTip";
 type LogEvent = { id: string | number; source: string; type: string; ts: string; summary?: string };
 
 const LABEL_W = 116;
-const ZOOMS = [1, 2, 4, 8] as const;
+const MIN_SPAN = 4; // seconds — the closest you can zoom in
+const DRAG_PX = 5;  // movement before a press becomes a zoom-drag
+
+type View = { from: number; to: number } | null;
+
+/** Clamp a time window to the session; a window covering everything means "not zoomed". */
+function fitView(from: number, to: number, start: number, end: number): View {
+  const duration = end - start;
+  const span = Math.min(duration, Math.max(MIN_SPAN, to - from));
+  if (span >= duration - 0.01) return null;
+  const f = Math.max(start, Math.min(from, end - span));
+  return { from: f, to: f + span };
+}
 
 const MARKER_GLYPH: Record<string, string> = {
   tool: "◆", interruption: "↯", flag: "⚑", vision: "◉", room: "○", close: "■",
@@ -29,7 +41,7 @@ const groupOf = (t: string) => LOG_GROUPS.find((g) => g.match(t))?.key ?? "other
 function niceStep(pxPerSec: number): number {
   // aim for a tick every ~90px
   const target = 90 / pxPerSec;
-  for (const s of [5, 10, 15, 30, 60, 120, 300, 600]) if (s >= target) return s;
+  for (const s of [1, 2, 5, 10, 15, 30, 60, 120, 300, 600]) if (s >= target) return s;
   return 900;
 }
 
@@ -37,7 +49,9 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
   const tip = useChartTip();
   const trackRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(800);
-  const [zoom, setZoom] = useState<(typeof ZOOMS)[number]>(1);
+  const [view, setView] = useState<View>(null);
+  const [sel, setSel] = useState<{ a: number; b: number } | null>(null);
+  const drag = useRef<{ x0: number; id: number; active: boolean } | null>(null);
   const [groups, setGroups] = useState<Record<string, boolean>>(
     Object.fromEntries([...LOG_GROUPS.map((g) => [g.key, g.defaultOn]), ["other", true]]),
   );
@@ -50,12 +64,80 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
     return () => ro.disconnect();
   }, []);
 
-  const { start, end, segments, markers, replies } = activity;
-  const duration = Math.max(1, end - start);
-  const pxPerSec = (width / duration) * zoom;
-  const total = duration * pxPerSec;
-  const x = (t: number) => (t - start) * pxPerSec;
+  const { start, segments, markers, replies } = activity;
+  const end = Math.max(activity.end, start + 1);
+  const duration = end - start;
+  const vFrom = view?.from ?? start, vTo = view?.to ?? end;
+  const pxPerSec = width / (vTo - vFrom);
+  const x = (t: number) => (t - vFrom) * pxPerSec;
   const step = niceStep(pxPerSec);
+  const inView = (from: number, to: number) => to > vFrom && from < vTo;
+  // Clip a span to the visible window.
+  const box = (from: number, to: number) => {
+    const l = Math.max(0, x(from)), r = Math.min(width, x(to));
+    return { left: l, width: Math.max(2, r - l) };
+  };
+  const ticks: number[] = [];
+  for (let t = Math.ceil((vFrom - start) / step) * step; t <= vTo - start + 1e-6; t += step) ticks.push(t);
+
+  // Ctrl/⌘ + wheel or trackpad pinch zooms around the pointer; sideways scroll pans while zoomed.
+  const live = useRef({ start, end, width, view });
+  live.current = { start, end, width, view };
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      const { start, end, width, view } = live.current;
+      const vf = view?.from ?? start, vt = view?.to ?? end, span = vt - vf;
+      if (e.ctrlKey || e.metaKey) {
+        e.preventDefault();
+        const at = vf + ((e.clientX - el.getBoundingClientRect().left) / width) * span;
+        const k = Math.exp(Math.max(-1, Math.min(1, e.deltaY * 0.01)));
+        setView(fitView(at - (at - vf) * k, at + (vt - at) * k, start, end));
+      } else if (view && Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        e.preventDefault();
+        const d = (e.deltaX / width) * span;
+        setView(fitView(vf + d, vt + d, start, end));
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  // Drag across the map to zoom into that stretch.
+  const localX = (clientX: number) => {
+    const r = trackRef.current?.getBoundingClientRect();
+    return Math.max(0, Math.min(width, clientX - (r?.left ?? 0)));
+  };
+  const dragHandlers = {
+    onPointerDown: (ev: RPointerEvent<HTMLDivElement>) => {
+      if (ev.button !== 0) return;
+      drag.current = { x0: localX(ev.clientX), id: ev.pointerId, active: false };
+    },
+    onPointerMove: (ev: RPointerEvent<HTMLDivElement>) => {
+      const d = drag.current;
+      if (!d) return;
+      const x1 = localX(ev.clientX);
+      if (!d.active) {
+        if (Math.abs(x1 - d.x0) < DRAG_PX) return;
+        d.active = true;
+        try { ev.currentTarget.setPointerCapture(d.id); } catch { /* pointer already gone */ }
+        tip.hide();
+      }
+      setSel({ a: d.x0, b: x1 });
+    },
+    onPointerUp: (ev: RPointerEvent<HTMLDivElement>) => {
+      const d = drag.current;
+      drag.current = null;
+      setSel(null);
+      if (!d?.active) return;
+      const a = Math.min(d.x0, localX(ev.clientX)), b = Math.max(d.x0, localX(ev.clientX));
+      if (b - a < DRAG_PX * 2) return;
+      setView(fitView(vFrom + a / pxPerSec, vFrom + b / pxPerSec, start, end));
+    },
+    onPointerCancel: () => { drag.current = null; setSel(null); },
+    onDoubleClick: () => setView(null),
+  };
 
   const summary = useMemo(() => {
     const sum = (lane: string, kind: string) => segments.filter((s) => s.lane === lane && s.kind === kind).reduce((a, s) => a + (s.to - s.from), 0);
@@ -76,13 +158,13 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
   // Collision-avoid marker rows so nearby events don't overlap.
   const placedMarkers = useMemo(() => {
     const rows: number[] = [];
-    return [...markers].sort((a, b) => a.at - b.at).map((m) => {
-      const px = Math.max(8, (m.at - start) * pxPerSec);
+    return markers.filter((m) => m.at >= vFrom && m.at <= vTo).sort((a, b) => a.at - b.at).map((m) => {
+      const px = Math.min(width - 8, Math.max(8, (m.at - vFrom) * pxPerSec));
       let row = rows.findIndex((last) => px - last > 16);
       if (row === -1) { row = rows.length; rows.push(px); } else rows[row] = px;
       return { m, px, row: Math.min(row, 2) };
     });
-  }, [markers, start, pxPerSec]);
+  }, [markers, vFrom, vTo, pxPerSec, width]);
 
   const visibleEvents = events.filter((e) => groups[groupOf(e.type)] ?? true);
 
@@ -100,11 +182,14 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
       <div className="card">
         <div className="card-h">
           <span>Conversation map</span>
-          <div className="tl-zoom" role="group" aria-label="Zoom">
-            {ZOOMS.map((z) => (
-              <button key={z} type="button" className={zoom === z ? "on" : ""} onClick={() => setZoom(z)}>{z === 1 ? "Fit" : `${z}×`}</button>
-            ))}
-          </div>
+          {view ? (
+            <span className="tl-zoomed">
+              <span className="tl-range">{fmtClock(vFrom - start)}–{fmtClock(vTo - start)}</span>
+              <button type="button" className="tl-reset" onClick={() => setView(null)}>Reset</button>
+            </span>
+          ) : (
+            <span className="tl-hint">Drag to zoom</span>
+          )}
         </div>
         <div className="card-b">
           <div className="tl-legend">
@@ -123,26 +208,29 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
               <div className="tl-lane-l">Reply wait</div>
               <div className="tl-lane-l tl-ev-l">Events</div>
             </div>
-            <div className="tl-scroll" ref={trackRef}>
-              <div className="tl-track" style={{ width: total }}>
+            <div className={`tl-scroll${sel ? " dragging" : ""}`} ref={trackRef} {...dragHandlers}>
+              <div className="tl-track">
                 <div className="tl-axis">
-                  {Array.from({ length: Math.floor(duration / step) + 1 }, (_, i) => i * step).map((t) => (
-                    <span key={t} style={{ left: t * pxPerSec }}>{fmtClock(t)}</span>
+                  {ticks.map((t) => (
+                    <span key={t} className={x(start + t) > width - 40 ? "end" : undefined} style={{ left: x(start + t) }}>{fmtClock(t)}</span>
                   ))}
                 </div>
                 <div className="tl-gridlines">
-                  {Array.from({ length: Math.floor(duration / step) + 1 }, (_, i) => i * step).map((t) => (
-                    <i key={t} style={{ left: t * pxPerSec }} />
-                  ))}
+                  {ticks.map((t) => <i key={t} style={{ left: x(start + t) }} />)}
                 </div>
+                {sel && (
+                  <div className="tl-sel" style={{ left: Math.min(sel.a, sel.b), width: Math.abs(sel.b - sel.a) }}>
+                    <span>{fmtClock(vFrom - start + Math.min(sel.a, sel.b) / pxPerSec)}–{fmtClock(vFrom - start + Math.max(sel.a, sel.b) / pxPerSec)}</span>
+                  </div>
+                )}
 
                 {/* Candidate */}
                 <div className="tl-lane">
-                  {segments.filter((s) => s.lane === "candidate").map((s, i) => (
+                  {segments.filter((s) => s.lane === "candidate" && inView(s.from, s.to)).map((s, i) => (
                     <div
                       key={`c${i}`}
                       className={`tl-seg ${s.kind === "away" ? "away" : "cand"}`}
-                      style={{ left: x(s.from), width: Math.max(2, (s.to - s.from) * pxPerSec) }}
+                      style={box(s.from, s.to)}
                       onPointerMove={(ev) => tip.show(ev, {
                         title: s.kind === "away" ? `Candidate away · ${span(s.from, s.to)}` : `Candidate · ${span(s.from, s.to)}`,
                         note: s.text ? `“${s.text}”` : undefined,
@@ -154,11 +242,11 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
 
                 {/* Agent */}
                 <div className="tl-lane">
-                  {segments.filter((s) => s.lane === "agent").sort((a, b) => (a.kind === "thinking" ? -1 : 1) - (b.kind === "thinking" ? -1 : 1)).map((s, i) => (
+                  {segments.filter((s) => s.lane === "agent" && inView(s.from, s.to)).sort((a, b) => (a.kind === "thinking" ? -1 : 1) - (b.kind === "thinking" ? -1 : 1)).map((s, i) => (
                     <div
                       key={`a${i}`}
                       className={`tl-seg ${s.kind === "thinking" ? "think" : "agent"}`}
-                      style={{ left: x(s.from), width: Math.max(2, (s.to - s.from) * pxPerSec) }}
+                      style={box(s.from, s.to)}
                       onPointerMove={(ev) => tip.show(ev, {
                         title: s.kind === "thinking" ? `Agent thinking · ${span(s.from, s.to)}` : `Agent · ${span(s.from, s.to)}`,
                         note: s.text ? `“${s.text}”` : undefined,
@@ -170,14 +258,15 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
 
                 {/* Response waits */}
                 <div className="tl-lane">
-                  {replies.map((r) => {
+                  {replies.filter((r) => inView(r.waitFrom, r.at)).map((r) => {
                     const lvl = latencyLevel(r.e2e);
-                    const w = Math.max(2, (r.at - r.waitFrom) * pxPerSec);
+                    const b = box(r.waitFrom, r.at);
+                    const w = b.width;
                     return (
                       <div
                         key={`w${r.n}`}
                         className={`tl-seg wait ${lvl === "very_slow" ? "very" : lvl}`}
-                        style={{ left: x(r.waitFrom), width: w }}
+                        style={b}
                         onPointerMove={(ev) => tip.show(ev, {
                           title: `Reply #${r.n} · ${fmtSec(r.e2e, 2)}${lvl === "ok" ? "" : lvl === "slow" ? " · Slow" : " · Very slow"}`,
                           rows: STAGES.map((s) => ({ label: s.short, value: fmtSec(r[s.key], 2), color: s.color })),
