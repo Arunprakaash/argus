@@ -1,4 +1,5 @@
-import { listSessions, getDashboardStats, PAGE_SIZE } from "@/lib/data";
+import { listSessions, getDashboardStats, getResponseTimeStats, PAGE_SIZE } from "@/lib/data";
+import ResponseTimeCard from "@/components/ResponseTimeCard";
 import { getSemanticSearchSettings } from "@/lib/settings";
 import SessionsFilter from "@/components/SessionsFilter";
 import LiveIndicator from "@/components/LiveIndicator";
@@ -19,11 +20,12 @@ export default async function SessionsPage({
 
   const tz = await getRequestTimeZone();
 
-  const [{ sessions, total }, stats, semanticSearch] = await Promise.all([
+  const [{ sessions, total }, stats, semanticSearch, responseTime] = await Promise.all([
     listSessions({ page, q, status, period, tz }),
     // Strip follows the period filter so "Today" totals match the table.
     getDashboardStats({ period, tz }),
     getSemanticSearchSettings(),
+    getResponseTimeStats({ period, tz }),
   ]);
 
   const totalPages = Math.ceil(total / PAGE_SIZE);
@@ -46,7 +48,11 @@ export default async function SessionsPage({
         llmByModel={stats.llmByModel}
         ttsByModel={stats.ttsByModel}
         sttStats={stats.sttStats}
+        responseP50={responseTime?.p50 ?? null}
+        responseP90={responseTime?.p90 ?? null}
       />
+
+      {responseTime && responseTime.n > 0 && <ResponseTimeCard stats={responseTime} />}
 
       <Suspense>
         <SessionsFilter
