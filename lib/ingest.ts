@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { FLAG_TOOL_TO_TYPE, type EventEnvelope } from "./schema";
 import { enqueueAnalysis } from "./queue";
+import type { WorkspaceId } from "./tenancy";
 
 // High-frequency, low-value events: consumed for rollups but not stored as rows.
 const NOISE_EVENT_TYPES = new Set([
@@ -51,11 +52,12 @@ type SessionRow = { id: string; status: string; completionReason: string | null 
 
 async function ensureSession(
   db: SupabaseClient,
+  ws: WorkspaceId,
   roomName: string,
   firstTs: string,
   meta?: EventEnvelope["meta"],
 ): Promise<SessionRow> {
-  const patch: Record<string, unknown> = { room_name: roomName };
+  const patch: Record<string, unknown> = { workspace_id: ws, room_name: roomName };
   if (meta) {
     if (meta.candidateName) patch.candidate_name = meta.candidateName;
     if (meta.agentName) patch.agent_name = meta.agentName;
@@ -69,7 +71,7 @@ async function ensureSession(
 
   const { data, error } = await db
     .from("sessions")
-    .upsert(patch, { onConflict: "room_name" })
+    .upsert(patch, { onConflict: "workspace_id,room_name" })
     .select("id, status, started_at, completion_reason")
     .single();
   if (error) throw new Error(`ensureSession: ${error.message}`);
@@ -87,14 +89,16 @@ async function ensureSession(
 
 export type IngestResult = { sessionId: string; events: number; completed: boolean };
 
-// Process a validated batch of events. All events in a batch share one room.
+// Process a validated batch of events. All events in a batch share one room,
+// in the workspace the ingest credential belongs to.
 export async function processBatch(
   db: SupabaseClient,
+  ws: WorkspaceId,
   events: EventEnvelope[],
 ): Promise<IngestResult> {
   const roomName = events[0].roomName;
   const meta = events.find((e) => e.meta)?.meta;
-  const session = await ensureSession(db, roomName, events[0].ts, meta);
+  const session = await ensureSession(db, ws, roomName, events[0].ts, meta);
   const sessionId = session.id;
 
   // 1) Append-only event log — excluding high-frequency noise that would bloat
@@ -104,6 +108,7 @@ export async function processBatch(
     .filter((e) => !NOISE_EVENT_TYPES.has(e.type))
     .map((e) => ({
       session_id: sessionId,
+      workspace_id: ws,
       source: e.source,
       type: e.type,
       ts: e.ts,
@@ -128,6 +133,7 @@ export async function processBatch(
       if (flagType) {
         flags.push({
           session_id: sessionId,
+          workspace_id: ws,
           type: flagType,
           ts: e.ts,
           data: e.data,
@@ -144,6 +150,7 @@ export async function processBatch(
         if (!role) break;
         turns.push({
           session_id: sessionId,
+          workspace_id: ws,
           item_id: (item.id as string) ?? null,
           role,
           text: extractText(item.content),
@@ -170,6 +177,7 @@ export async function processBatch(
           if (!flagType) return;
           flags.push({
             session_id: sessionId,
+            workspace_id: ws,
             type: flagType,
             ts: e.ts,
             data: { arguments: call.arguments ?? null, output: outputs[i] ?? null },

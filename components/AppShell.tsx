@@ -4,24 +4,59 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import ArgusMark from "./ArgusMark";
-import Breadcrumbs from "./Breadcrumbs";
+import Breadcrumbs, { type Crumbs } from "./Breadcrumbs";
 import SignOutButton from "./SignOutButton";
 import KeyboardShortcuts from "./KeyboardShortcuts";
+import { displayName, initials } from "@/lib/people";
+import WorkspaceSwitcher, { type SwitcherOrg } from "./WorkspaceSwitcher";
 import { BreadcrumbProvider } from "./breadcrumb-context";
 import { TimeZoneProvider } from "./timezone";
+import { ArrowLeftIcon, ChartIcon, CodeIcon, GearIcon, GridIcon, LinkIcon, ListIcon, PlugIcon, UsersIcon } from "./icons";
 
-function NavLink({ href, label, children }: { href: string; label: string; children: React.ReactNode }) {
+const NAV_ICONS = {
+  sessions: ListIcon, analytics: ChartIcon, integrations: LinkIcon, mcp: PlugIcon, functions: CodeIcon,
+  settings: GearIcon, members: UsersIcon, workspaces: GridIcon, back: ArrowLeftIcon,
+} as const;
+export type NavIcon = keyof typeof NAV_ICONS;
+export type NavItem = { href: string; label: string; icon: NavIcon; /** Also active on these path prefixes. */ also?: string[]; exact?: boolean };
+export type Nav = { items: NavItem[]; footer: NavItem[] };
+
+function NavLink({ item }: { item: NavItem }) {
   const pathname = usePathname();
-  const active = href === "/dashboard" ? pathname === "/dashboard" || pathname.startsWith("/dashboard/sessions") : pathname.startsWith(href);
+  const match = (p: string) => (item.exact ? pathname === p : pathname === p || pathname.startsWith(`${p}/`));
+  const active = match(item.href) || (item.also ?? []).some((p) => pathname.startsWith(p));
+  const Icon = NAV_ICONS[item.icon];
   return (
-    <Link href={href} className={active ? "active" : ""}>
-      {children}
-      {label}
+    <Link href={item.href} className={active ? "active" : ""}>
+      <Icon size={16} />
+      {item.label}
     </Link>
   );
 }
 
-export default function AppShell({ email, tz, collapsed: initial = false, children }: { email: string; tz: string; collapsed?: boolean; children: React.ReactNode }) {
+export default function AppShell({
+  viewer,
+  tz,
+  collapsed: initial = false,
+  home,
+  nav,
+  crumbs,
+  switcher,
+  current,
+  children,
+}: {
+  viewer: { email: string; name: string | null; avatarUrl: string | null };
+  tz: string;
+  collapsed?: boolean;
+  /** Where the logo goes. */
+  home: string;
+  nav: Nav;
+  crumbs: Crumbs;
+  switcher: SwitcherOrg[];
+  /** Selected org / workspace slugs in the switcher. */
+  current: { org: string; workspace: string | null };
+  children: React.ReactNode;
+}) {
   const [collapsed, setCollapsed] = useState(initial);
   const toggle = () => setCollapsed((c) => {
     const next = !c;
@@ -90,54 +125,40 @@ export default function AppShell({ email, tz, collapsed: initial = false, childr
         >
           <div className="side-head">
             {peek && toggleButton(true)}
-            {!peek && <Link href="/dashboard" className="brand-t">
+            {!peek && <Link href={home} className="brand-t">
               <ArgusMark />
               Argus
             </Link>}
             {!collapsed && toggleButton(true)}
           </div>
+          <WorkspaceSwitcher orgs={switcher} current={current} />
           <nav className="nav">
-            <NavLink href="/dashboard" label="Sessions">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" />
-                <line x1="3.5" y1="6" x2="3.51" y2="6" /><line x1="3.5" y1="12" x2="3.51" y2="12" /><line x1="3.5" y1="18" x2="3.51" y2="18" />
-              </svg>
-            </NavLink>
-            <NavLink href="/dashboard/analytics" label="Analytics">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 3v18h18" /><path d="M7 16v-4" /><path d="M12 16V8" /><path d="M17 16v-7" />
-              </svg>
-            </NavLink>
-            <NavLink href="/dashboard/integrations" label="Integrations">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-              </svg>
-            </NavLink>
-            <NavLink href="/dashboard/mcp" label="MCP">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 22v-5" /><path d="M9 8V2" /><path d="M15 8V2" />
-                <path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z" />
-              </svg>
-            </NavLink>
-            <NavLink href="/dashboard/functions" label="Functions">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="16 18 22 12 16 6" />
-                <polyline points="8 6 2 12 8 18" />
-              </svg>
-            </NavLink>
+            {nav.items.map((item) => <NavLink key={item.href} item={item} />)}
           </nav>
+          <div className="side-foot">
+            {nav.footer.length > 0 && (
+              <nav className="nav">
+                {nav.footer.map((item) => <NavLink key={item.href} item={item} />)}
+              </nav>
+            )}
+            <div className="side-me">
+              <span className="set-av" aria-hidden>
+                {viewer.avatarUrl ? <img src={viewer.avatarUrl} alt="" referrerPolicy="no-referrer" /> : initials(viewer)}
+              </span>
+              <span className="side-me-t">
+                <b>{displayName(viewer)}</b>
+                <small>{viewer.email}</small>
+              </span>
+              <SignOutButton compact />
+            </div>
+          </div>
         </aside>
 
         <div className="main-col">
           <header className="topbar">
             <div className="row">
               {collapsed && <>{toggleButton(false)}<span className="side-div" /></>}
-              <Breadcrumbs />
-            </div>
-            <div className="row">
-              <span className="muted" style={{ fontSize: 13 }}>{email}</span>
-              <SignOutButton />
+              <Breadcrumbs crumbs={crumbs} />
             </div>
           </header>
           <main className="content-wrap">{children}</main>

@@ -2,7 +2,7 @@ import * as z from "zod/v4";
 import { listFlags } from "../../data";
 import { mcpConfig, sessionUrl } from "../config";
 import { defineTool, READ_ONLY } from "../define";
-import { PERMISSIONS } from "../permissions";
+import { PERMISSIONS } from "../../permissions";
 import { Cursor, cursor, limitSchema, NextCursor, Period, Tz } from "../schemas";
 import { candidateName, clip, epochSec, secondsFrom } from "../shape";
 
@@ -15,6 +15,7 @@ export default defineTool({
     "Behavioural flags (e.g. profanity, out of context, prompt injection, postponement, proctoring) across sessions, newest first, " +
     "with counts by type for the period. Use it to spot patterns, then open a session with get_session.",
   permission: PERMISSIONS.sessionsRead,
+  scope: "workspace",
   annotations: READ_ONLY,
   input: z.strictObject({
     type: z.string().trim().max(64).optional().describe("Only this flag type (see counts for the types in use)"),
@@ -39,10 +40,10 @@ export default defineTool({
     ),
     next_cursor: NextCursor,
   }),
-  async run({ type, period, tz, limit, cursor: after }, principal) {
+  async run({ type, period, tz, limit, cursor: after }, { ws }) {
     const offset = cursor.decode(after);
-    const withText = principal.permissions.includes(PERMISSIONS.transcriptsRead);
-    const { flags, counts, total } = await listFlags({ type, period, tz, limit, offset });
+    const withText = ws.permissions.includes(PERMISSIONS.transcriptsRead);
+    const { flags, counts, total } = await listFlags(ws.id, { type, period, tz, limit, offset });
     return {
       summary: counts.length
         ? `Flags this period: ${counts.map((c) => `${c.type} ${c.count}`).join(", ")}.`
@@ -57,7 +58,7 @@ export default defineTool({
           ts: f.ts,
           t: secondsFrom(epochSec(f.session_started_at), f.ts),
           ...(withText && f.data && Object.keys(f.data).length ? { detail: clip(JSON.stringify(f.data)) } : {}),
-          url: sessionUrl(f.session_id),
+          url: sessionUrl(ws.ref, f.session_id),
         })),
         next_cursor: cursor.next(offset, limit, total),
       },

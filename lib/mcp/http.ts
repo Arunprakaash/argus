@@ -8,7 +8,7 @@ import {
 } from "@modelcontextprotocol/server";
 import { principalOf, tokenVerifier } from "./auth";
 import { mcpConfig } from "./config";
-import { BASE_PERMISSION } from "./permissions";
+import { BASE_PERMISSION } from "../permissions";
 import { buildServer } from "./server";
 
 // Web-standard pieces the Next.js routes plug in. Built lazily so env vars are

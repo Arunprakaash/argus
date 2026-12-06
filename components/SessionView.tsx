@@ -4,7 +4,7 @@ import { LocalTime } from "@/components/timezone";
 import { useState, useEffect, useMemo } from "react";
 import { statusBadgeClass, severityClass, fmtDuration, titleCase } from "@/lib/format";
 import { useSetBreadcrumbTail } from "./breadcrumb-context";
-import NotesPanel from "./NotesPanel";
+import NotesPanel, { type NoteViewer } from "./NotesPanel";
 import TranscriptReplayPanel from "./TranscriptReplayPanel";
 import { preconnectVideoOrigin } from "@/lib/video-preconnect";
 import ResponseTimePanel, { ResponseChip } from "./ResponseTimePanel";
@@ -245,10 +245,10 @@ function QuestionsPanel({
 
 export default function SessionView({
   data,
-  authorLabel,
+  viewer,
 }: {
   data: any;
-  authorLabel?: string | null;
+  viewer: NoteViewer;
 }) {
   const s = data.session;
   const coverage = data.analyses["coverage_recheck"]?.verdict;
@@ -582,8 +582,8 @@ export default function SessionView({
         <aside className="detail-notes">
           <NotesPanel
             sessionId={s.id}
-            initial={data.annotations ?? []}
-            authorLabel={authorLabel}
+            initial={data.threads ?? []}
+            viewer={viewer}
           />
         </aside>
       </div>

@@ -1,17 +1,18 @@
 import { NextResponse } from "next/server";
-import { requireSessionOrApiKey } from "@/lib/api-key";
+import { callerForWorkspace, isDenied } from "@/lib/api-auth";
 import { db } from "@/lib/db";
+import { PERMISSIONS } from "@/lib/permissions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// List sessions, newest first. Supports ?status= and ?limit=.
-// Requires dashboard session or read-only API key (Authorization: Bearer argus_…).
+// List a workspace's sessions, newest first. Supports ?status= and ?limit=.
+// A workspace API key (Authorization: Bearer argus_…) picks its own workspace;
+// a dashboard user passes ?workspace=<id>.
 export async function GET(req: Request) {
-  if (!(await requireSessionOrApiKey(req))) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
   const url = new URL(req.url);
+  const caller = await callerForWorkspace(req, PERMISSIONS.sessionsRead, url.searchParams.get("workspace"));
+  if (isDenied(caller)) return caller;
   const status = url.searchParams.get("status");
   const limit = Math.min(Number(url.searchParams.get("limit") ?? 50), 200);
 
@@ -20,6 +21,7 @@ export async function GET(req: Request) {
     .select(
       "id, room_name, status, completion_reason, candidate_name, agent_name, interview_type, started_at, ended_at, duration_sec, created_at",
     )
+    .eq("workspace_id", caller.workspaceId)
     .order("created_at", { ascending: false })
     .limit(limit);
 

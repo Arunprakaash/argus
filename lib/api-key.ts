@@ -1,5 +1,11 @@
 import { createHash, randomBytes } from "crypto";
 import { db } from "./db";
+import type { ApiKeyRow } from "./integration-types";
+import { isPermission, type Permission } from "./permissions";
+import { workspaceIdFromCredential, type WorkspaceId } from "./tenancy";
+
+// Workspace API keys. A key belongs to exactly one workspace and carries its
+// own scopes (see API_KEY_PRESETS); only the SHA-256 of the key is stored.
 
 export const API_KEY_PREFIX = "argus_";
 
@@ -21,40 +27,33 @@ export function readApiKeyFromRequest(req: Request): string | null {
   return header?.trim() || null;
 }
 
-export async function validateApiKey(key: string | null): Promise<boolean> {
-  if (!key?.startsWith(API_KEY_PREFIX)) return false;
-  const hash = hashApiKey(key);
-  const { data } = await db()
-    .from("api_keys")
-    .select("id")
-    .eq("key_hash", hash)
-    .maybeSingle();
-  if (!data) return false;
-  void db().from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", data.id);
-  return true;
-}
+export type ApiKeyRecord = { id: string; name: string; workspaceId: WorkspaceId; scopes: Permission[] };
 
-export type ApiKeyRecord = { id: string; name: string; scopes: string[] };
-
-/** The key's record (with its MCP scopes), or null when it isn't a live Argus key. */
+/** The key's record (workspace + scopes), or null when it isn't a live Argus key. */
 export async function findApiKey(key: string | null): Promise<ApiKeyRecord | null> {
   if (!key?.startsWith(API_KEY_PREFIX)) return null;
   const { data, error } = await db()
     .from("api_keys")
-    .select("id, name, scopes")
+    .select("id, name, workspace_id, scopes")
     .eq("key_hash", hashApiKey(key))
     .maybeSingle();
   if (error) throw new Error(`findApiKey: ${error.message}`);
   if (!data) return null;
   void db().from("api_keys").update({ last_used_at: new Date().toISOString() }).eq("id", data.id);
-  return { id: data.id, name: data.name, scopes: data.scopes ?? [] };
+  return {
+    id: data.id,
+    name: data.name,
+    workspaceId: workspaceIdFromCredential(data.workspace_id),
+    scopes: ((data.scopes ?? []) as string[]).filter(isPermission),
+  };
 }
 
-export async function requireSessionOrApiKey(req: Request): Promise<boolean> {
-  const key = readApiKeyFromRequest(req);
-  if (key && (await validateApiKey(key))) return true;
-  const { supabaseServer } = await import("./supabase-server");
-  const supabase = await supabaseServer();
-  const { data: { user } } = await supabase.auth.getUser();
-  return !!user;
+export async function listApiKeys(ws: WorkspaceId): Promise<ApiKeyRow[]> {
+  const { data, error } = await db()
+    .from("api_keys")
+    .select("id, name, key_prefix, created_at, last_used_at, scopes")
+    .eq("workspace_id", ws)
+    .order("created_at", { ascending: false });
+  if (error) throw new Error(`listApiKeys: ${error.message}`);
+  return (data ?? []) as ApiKeyRow[];
 }

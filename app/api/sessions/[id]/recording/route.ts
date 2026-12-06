@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireSessionOrApiKey } from "@/lib/api-key";
-import { unauthorizedResponse } from "@/lib/auth-dashboard";
+import { callerForSession, isDenied } from "@/lib/api-auth";
+import { PERMISSIONS } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 
@@ -10,14 +10,16 @@ export const dynamic = "force-dynamic";
 // Mint a short-lived signed URL for the session's audio recording.
 // The raw bucket object is never exposed directly.
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!(await requireSessionOrApiKey(req))) return unauthorizedResponse();
   const { id } = await ctx.params;
+  const caller = await callerForSession(req, id, PERMISSIONS.transcriptsRead);
+  if (isDenied(caller)) return caller;
   const supabase = db();
 
   const { data: rec, error } = await supabase
     .from("recordings")
     .select("bucket_key")
     .eq("session_id", id)
+    .eq("workspace_id", caller.workspaceId)
     .eq("kind", "audio")
     .order("created_at", { ascending: false })
     .limit(1)

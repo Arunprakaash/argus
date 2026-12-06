@@ -3,7 +3,7 @@ import { getDashboardStats } from "../../data";
 import { fmtUsd } from "../../cost";
 import { mcpConfig } from "../config";
 import { defineTool, READ_ONLY } from "../define";
-import { PERMISSIONS } from "../permissions";
+import { PERMISSIONS } from "../../permissions";
 import { Period, Tz } from "../schemas";
 import { round } from "../shape";
 
@@ -15,6 +15,7 @@ export default defineTool({
     "with its cost at LiveKit's published prices for the configured plan, for a period. A model with no published price has cost_usd null " +
     "and is left out of the total.",
   permission: PERMISSIONS.sessionsRead,
+  scope: "workspace",
   annotations: READ_ONLY,
   input: z.strictObject({ period: Period.default(mcpConfig.defaultPeriod.stats), tz: Tz.optional() }),
   output: z.object({
@@ -39,8 +40,8 @@ export default defineTool({
       audio_minutes: z.number(),
     })),
   }),
-  async run({ period, tz }) {
-    const s = await getDashboardStats({ period, tz });
+  async run({ period, tz }, { ws }) {
+    const s = await getDashboardStats(ws.id, { period, tz });
     const { cost } = s;
     const costText = cost.totalUsd != null
       ? `Cost ${fmtUsd(cost.totalUsd)} at LiveKit ${cost.plan?.name} prices${cost.unpriced.length ? ` (excludes ${cost.unpriced.join(", ")}: no published price)` : ""}.`

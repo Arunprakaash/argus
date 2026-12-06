@@ -1,7 +1,7 @@
 import * as z from "zod/v4";
 import { LATENCY_LEVELS, latencyLevel, MARKER_KINDS, STAGE_KEYS, SLOW_SEC, toolLabel } from "../../response-time";
 import { defineTool, READ_ONLY } from "../define";
-import { PERMISSIONS } from "../permissions";
+import { PERMISSIONS } from "../../permissions";
 import { SessionId, stageSecondsShape } from "../schemas";
 import { loadSession } from "../session";
 import { clip, dominantStage, round, stageSeconds } from "../shape";
@@ -16,6 +16,7 @@ export default defineTool({
     `proctoring, room changes) in time order, in seconds from start. A reply is slow at ${SLOW_SEC}s or more. ` +
     "Use it to explain why a reply was slow or what happened at a moment.",
   permission: PERMISSIONS.sessionsRead,
+  scope: "session",
   annotations: READ_ONLY,
   input: z.strictObject({
     session_id: SessionId,
@@ -41,11 +42,11 @@ export default defineTool({
     events: z.array(z.object({ t: Seconds, kind: z.enum(MARKER_KINDS), label: z.string(), detail: z.string().optional() })),
     segments: z.array(z.object({ lane: z.string(), kind: z.string(), from_t: Seconds, to_t: Seconds })).optional(),
   }),
-  async run({ session_id, only_slow, from_t, to_t, include_segments }, principal) {
-    const { activity: a } = await loadSession(session_id);
+  async run({ session_id, only_slow, from_t, to_t, include_segments }, { ws }) {
+    const { activity: a } = await loadSession(ws, session_id);
     const rel = (epoch: number) => round(epoch - a.start, 1);
     const inWindow = (t: number | null) => t == null || ((from_t === undefined || t >= from_t) && (to_t === undefined || t <= to_t));
-    const withText = principal.permissions.includes(PERMISSIONS.transcriptsRead);
+    const withText = ws.permissions.includes(PERMISSIONS.transcriptsRead);
 
     const replies = a.replies
       .map((r) => ({ r, t: rel(r.waitFrom) }))

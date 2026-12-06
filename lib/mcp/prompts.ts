@@ -3,7 +3,7 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { SLOW_SEC } from "../response-time";
 import type { Principal } from "./auth";
 import { mcpConfig } from "./config";
-import { PERMISSIONS } from "./permissions";
+import { PERMISSIONS } from "../permissions";
 import { Period, SessionId } from "./schemas";
 import { getOverview, getResponseTimeStats, getSession, getTimeline, getTranscript, listFlags, searchSessions } from "./tools";
 

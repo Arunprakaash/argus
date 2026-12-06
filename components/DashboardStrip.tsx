@@ -55,7 +55,7 @@ export default function DashboardStrip({
 }: {
   total: number; completed: number; abandoned: number; withIssues: number;
   avgDuration: string; cost: CostSummary;
-  responseP50?: number | null; responseP90?: number | null; responseHref?: string;
+  responseP50?: number | null; responseP90?: number | null; responseHref: string;
 }) {
   return (
     <div className="stats-strip" style={{ marginBottom: 18 }}>
@@ -69,7 +69,7 @@ export default function DashboardStrip({
         <div className="st-v">{cost.totalUsd != null ? fmtUsd(cost.totalUsd) : "—"}</div>
         {cost.unpriced.length > 0 && <div className="st-s">Excludes {cost.unpriced.length} unpriced model{cost.unpriced.length > 1 ? "s" : ""}</div>}
       </div>
-      <Link className="stat-tile stat-link" href={responseHref ?? "/dashboard/analytics"}>
+      <Link className="stat-tile stat-link" href={responseHref}>
         <Label tip="Median time from the candidate finishing speaking to the agent replying. Click for Analytics." tipAlign="end">Response time</Label>
         <div className="st-v">{responseP50 != null ? `${responseP50.toFixed(1)} s` : "—"}</div>
         {responseP90 != null && <div className="st-s">Slowest 10%: {responseP90.toFixed(1)} s</div>}

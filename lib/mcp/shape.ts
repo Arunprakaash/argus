@@ -23,10 +23,10 @@ export const epochSec = (iso: string | null | undefined) => (iso ? new Date(iso)
 
 export const candidateName = (n: string | null | undefined) => displayName(n);
 
-export const sessionRef = (id: string, candidate: string | null | undefined) => ({
+export const sessionRef = (wsRef: string, id: string, candidate: string | null | undefined) => ({
   id,
   candidate: candidateName(candidate),
-  url: sessionUrl(id),
+  url: sessionUrl(wsRef, id),
 });
 
 export const sessionResourceUri = (id: string) => `argus://sessions/${id}`;

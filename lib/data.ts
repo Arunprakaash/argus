@@ -6,8 +6,14 @@ import { getLiveKitSettings } from "./settings";
 import { LIVE_IDLE_MS, liveCutoffIso } from "./live";
 import { periodStart } from "./tz";
 import { signInterviewRecording } from "./interview-recording";
+import type { WorkspaceId } from "./tenancy";
+import { peopleById } from "./people-db";
+import { displayName } from "./people";
+import { NOTE_COLUMNS, notePeopleIds, toThreads, type NoteRow, type NoteThread } from "./notes";
 
 // Server-side data access for the dashboard (service-role; RLS-bypassing).
+// Every function is scoped to one workspace; the WorkspaceId comes from an
+// access check in lib/tenancy.ts.
 
 export type SessionRow = {
   id: string;
@@ -69,6 +75,7 @@ function sanitizeSearch(q: string): string {
 }
 
 export async function listSessions(
+  ws: WorkspaceId,
   filters: SessionFilters = {},
 ): Promise<{ sessions: SessionRow[]; total: number }> {
   const { page = 1, pageSize = PAGE_SIZE, q, status, period, tz = "UTC" } = filters;
@@ -82,6 +89,7 @@ export async function listSessions(
       `id, room_name, status, completion_reason, candidate_name, agent_name, interview_type, started_at, ended_at, duration_sec, created_at, annotations(count), flags(count)${flagJoin}`,
       { count: "exact" },
     )
+    .eq("workspace_id", ws)
     .order("created_at", { ascending: false })
     .range(from, to);
 
@@ -140,20 +148,22 @@ type StatsRpc = {
 };
 
 /** Costs use the plan chosen in Integrations → LiveKit. */
-const costPlan = async () => (await getLiveKitSettings()).plan;
+const costPlan = async (ws: WorkspaceId) => (await getLiveKitSettings(ws)).plan;
 
 // Aggregation happens in Postgres (public.dashboard_stats); pricing comes from
 // LiveKit's published price list (lib/pricing.ts).
 export async function getDashboardStats(
+  ws: WorkspaceId,
   opts: { period?: string; tz?: string } = {},
 ): Promise<DashboardStats> {
   const since = periodStart(opts.period, opts.tz ?? "UTC");
   const [{ data, error }, plan] = await Promise.all([
     db().rpc("dashboard_stats", {
+      p_workspace: ws,
       p_from: since ? since.toISOString() : null,
       p_idle: `${LIVE_IDLE_MS / 1000} seconds`,
     }),
-    costPlan(),
+    costPlan(ws),
   ]);
   if (error) throw new Error(`dashboard_stats: ${error.message}`);
   const r = data as StatsRpc;
@@ -183,27 +193,28 @@ export async function getDashboardStats(
 }
 
 /** One session's cost from the usage LiveKit reported for it. */
-export async function getSessionCost(metrics: { model_usage?: unknown } | null): Promise<CostSummary> {
+export async function getSessionCost(ws: WorkspaceId, metrics: { model_usage?: unknown } | null): Promise<CostSummary> {
   const usage = Array.isArray(metrics?.model_usage) ? (metrics!.model_usage as Record<string, unknown>[]) : [];
-  return priceUsage(usage.map(usageFromLiveKit), await costPlan());
+  return priceUsage(usage.map(usageFromLiveKit), await costPlan(ws));
 }
 
-export async function getSessionDetail(id: string, opts: { media?: boolean } = {}) {
+export async function getSessionDetail(ws: WorkspaceId, id: string, opts: { media?: boolean } = {}) {
   const { media = true } = opts;
   const supabase = db();
   // All reads are keyed by id, so issue them together instead of session-first.
   const [sessionRes, turns, flags, analyses, recordings, events, toolEvents, annotations] = await Promise.all([
-    supabase.from("sessions").select("*").eq("id", id).maybeSingle(),
-    supabase.from("transcript_turns").select("id, session_id, role, text, ts, interrupted").eq("session_id", id).order("ts"),
-    supabase.from("flags").select("*").eq("session_id", id).order("ts"),
-    supabase.from("analyses").select("*").eq("session_id", id),
-    supabase.from("recordings").select("*").eq("session_id", id),
+    supabase.from("sessions").select("*").eq("id", id).eq("workspace_id", ws).maybeSingle(),
+    supabase.from("transcript_turns").select("id, session_id, role, text, ts, interrupted").eq("session_id", id).eq("workspace_id", ws).order("ts"),
+    supabase.from("flags").select("*").eq("session_id", id).eq("workspace_id", ws).order("ts"),
+    supabase.from("analyses").select("*").eq("session_id", id).eq("workspace_id", ws),
+    supabase.from("recordings").select("*").eq("session_id", id).eq("workspace_id", ws),
     // Everything except interim STT transcripts (the bulk of rows; the
     // transcript_turns table already has the final text).
     supabase
       .from("events")
       .select("id, source, type, ts, payload")
       .eq("session_id", id)
+      .eq("workspace_id", ws)
       .neq("type", "user_input_transcribed")
       .order("ts", { ascending: true })
       .limit(5000),
@@ -211,13 +222,10 @@ export async function getSessionDetail(id: string, opts: { media?: boolean } = {
       .from("events")
       .select("id, ts, payload")
       .eq("session_id", id)
+      .eq("workspace_id", ws)
       .eq("type", "function_tools_executed")
       .order("ts", { ascending: true }),
-    supabase
-      .from("annotations")
-      .select("id, note, author, created_at")
-      .eq("session_id", id)
-      .order("created_at", { ascending: true }),
+    supabase.from("annotations").select(NOTE_COLUMNS).eq("session_id", id).eq("workspace_id", ws),
   ]);
 
   const session = sessionRes.data;
@@ -234,7 +242,7 @@ export async function getSessionDetail(id: string, opts: { media?: boolean } = {
       : Promise.resolve(null),
     // No recording, AWS misconfig or invalid URL — page still loads without video.
     media ? signInterviewRecording(session.metadata).catch(() => null) : Promise.resolve(null),
-    getSessionCost(session.metrics),
+    getSessionCost(ws, session.metrics),
   ]);
   const interviewVideoUrl: string | null = video?.url ?? null;
   const interviewVideoExpiresInSec = video?.expiresInSec ?? 600;
@@ -260,9 +268,14 @@ export async function getSessionDetail(id: string, opts: { media?: boolean } = {
     }),
     timeline: (events.data ?? []).map((e: any) => ({ id: e.id, source: e.source, type: e.type, ts: e.ts, summary: eventSummary(e) })),
     toolEvents: toolEvents.data ?? [],
-    annotations: annotations.data ?? [],
+    threads: await loadThreads((annotations.data ?? []) as NoteRow[]),
     cost,
   };
+}
+
+/** Note rows → threads with current author names and avatars. */
+export async function loadThreads(rows: NoteRow[]): Promise<NoteThread[]> {
+  return toThreads(rows, await peopleById(notePeopleIds(rows)), displayName);
 }
 
 /** One-line human summary of a raw event for the event log. */
@@ -310,11 +323,13 @@ export type ResponseTimeStats = {
 
 /** Response-time aggregates for the period. Null if the RPC isn't deployed yet. */
 export async function getResponseTimeStats(
+  ws: WorkspaceId,
   opts: { period?: string; tz?: string } = {},
 ): Promise<ResponseTimeStats | null> {
   const tz = opts.tz ?? "UTC";
   const since = periodStart(opts.period, tz);
   const { data, error } = await db().rpc("response_time_stats", {
+    p_workspace: ws,
     p_from: since ? since.toISOString() : null,
     p_tz: tz,
   });
@@ -335,7 +350,7 @@ export type FlagRow = {
 };
 
 /** Flags across sessions, newest first, with per-type counts for the same window. */
-export async function listFlags(opts: { type?: string; period?: string; tz?: string; limit: number; offset?: number }): Promise<{
+export async function listFlags(ws: WorkspaceId, opts: { type?: string; period?: string; tz?: string; limit: number; offset?: number }): Promise<{
   flags: FlagRow[];
   counts: { type: string; count: number }[];
   total: number;
@@ -347,6 +362,7 @@ export async function listFlags(opts: { type?: string; period?: string; tz?: str
   let query = db()
     .from("flags")
     .select("session_id, type, ts, data, sessions!inner(candidate_name, started_at)", { count: "exact" })
+    .eq("workspace_id", ws)
     .order("ts", { ascending: false, nullsFirst: false })
     .range(offset, offset + opts.limit - 1);
   if (opts.type) query = query.eq("type", opts.type);
@@ -354,7 +370,7 @@ export async function listFlags(opts: { type?: string; period?: string; tz?: str
 
   const [rows, counts] = await Promise.all([
     query,
-    db().rpc("flag_counts", { p_from: since ? since.toISOString() : null }),
+    db().rpc("flag_counts", { p_workspace: ws, p_from: since ? since.toISOString() : null }),
   ]);
   if (rows.error) throw new Error(`listFlags: ${rows.error.message}`);
   if (counts.error) throw new Error(`flag_counts: ${counts.error.message}`);
@@ -375,11 +391,4 @@ export async function listFlags(opts: { type?: string; period?: string; tz?: str
     counts: ((counts.data ?? []) as { type: string; n: number }[]).map((c) => ({ type: c.type, count: Number(c.n) })),
     total: rows.count ?? 0,
   };
-}
-
-/** The user's Argus role from public.profiles, or null when they have no profile. */
-export async function getUserRole(userId: string): Promise<string | null> {
-  const { data, error } = await db().from("profiles").select("role").eq("id", userId).maybeSingle();
-  if (error) throw new Error(`getUserRole: ${error.message}`);
-  return (data?.role as string | undefined) ?? null;
 }

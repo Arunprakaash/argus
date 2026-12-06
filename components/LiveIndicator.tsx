@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { liveCutoffIso } from "@/lib/live";
+import { useWorkspace } from "./workspace-context";
 
 type SessionChange = { eventType: string; new?: { status?: string } };
 
@@ -12,6 +13,7 @@ export default function LiveIndicator({ initial }: { initial: number }) {
   const [count, setCount] = useState(initial);
   const router = useRouter();
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wsId = useWorkspace().id;
 
   // Keep in sync with the server value after router.refresh().
   useEffect(() => setCount(initial), [initial]);
@@ -22,14 +24,15 @@ export default function LiveIndicator({ initial }: { initial: number }) {
     const recount = () =>
       sb.from("sessions")
         .select("id", { count: "exact", head: true })
+        .eq("workspace_id", wsId)
         .eq("status", "active")
         .is("ended_at", null)
         .gte("updated_at", liveCutoffIso())
         .then(({ count, error }) => { if (!error) setCount(count ?? 0); });
 
     const channel = sb
-      .channel("sessions-live")
-      .on("postgres_changes", { event: "*", schema: "public", table: "sessions" }, (payload: SessionChange) => {
+      .channel(`sessions-live:${wsId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "sessions", filter: `workspace_id=eq.${wsId}` }, (payload: SessionChange) => {
         // Ingest touches the active session row on every batch (~every 2s per
         // live interview). Those heartbeats change nothing on this page, and
         // re-rendering it for each one is what made the dashboard crawl.
@@ -52,7 +55,7 @@ export default function LiveIndicator({ initial }: { initial: number }) {
       if (pending.current) clearTimeout(pending.current);
       sb.removeChannel(channel);
     };
-  }, [router]);
+  }, [router, wsId]);
 
   if (count === 0) return null;
 

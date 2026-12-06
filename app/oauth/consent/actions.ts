@@ -1,8 +1,8 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { getUserRole } from "@/lib/data";
-import { BASE_PERMISSION, permissionsForRole } from "@/lib/mcp/permissions";
+import { BASE_PERMISSION } from "@/lib/permissions";
+import { getAccess } from "@/lib/tenancy";
 import { supabaseServer } from "@/lib/supabase-server";
 
 /** Approve or deny an OAuth authorization request, then send the browser back to the client. */
@@ -16,7 +16,7 @@ export async function decide(formData: FormData) {
   if (!user) throw new Error("Not signed in");
 
   // Same membership rule as the MCP endpoint: no Argus role, no approval.
-  if (approve && !permissionsForRole(await getUserRole(user.id)).includes(BASE_PERMISSION)) {
+  if (approve && !(await getAccess(user.id)).workspaces.some((w) => w.permissions.includes(BASE_PERMISSION))) {
     throw new Error("This account has no Argus access");
   }
 

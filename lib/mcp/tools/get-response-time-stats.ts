@@ -4,7 +4,7 @@ import { fmtSec, SLOW_SEC } from "../../response-time";
 import { mcpConfig, sessionUrl } from "../config";
 import { defineTool, READ_ONLY } from "../define";
 import { ToolError } from "../errors";
-import { PERMISSIONS } from "../permissions";
+import { PERMISSIONS } from "../../permissions";
 import { Period, StageSeconds, Tz } from "../schemas";
 import { candidateName, round, stageSeconds } from "../shape";
 
@@ -17,6 +17,7 @@ export default defineTool({
     `How fast the agent replies over a period: median, slowest 10% and 1%, share of replies at ${SLOW_SEC}s or more, ` +
     "where the time goes (typical vs slowest replies), the daily trend and the slowest sessions. Same numbers as the Analytics page.",
   permission: PERMISSIONS.sessionsRead,
+  scope: "workspace",
   annotations: READ_ONLY,
   input: z.strictObject({
     period: Period.default(mcpConfig.defaultPeriod.stats),
@@ -37,8 +38,8 @@ export default defineTool({
     ),
     histogram: z.array(z.object({ bucket_sec: z.number(), count: z.number().int() })).optional(),
   }),
-  async run({ period, tz, include_histogram }) {
-    const st = await getResponseTimeStats({ period, tz });
+  async run({ period, tz, include_histogram }, { ws }) {
+    const st = await getResponseTimeStats(ws.id, { period, tz });
     if (!st) throw new ToolError("Response-time stats aren't available right now. Try get_overview, or try again later.");
     return {
       summary: st.n
@@ -60,7 +61,7 @@ export default defineTool({
           median_sec: round(w.p50)!,
           max_sec: round(w.max)!,
           slow: w.slow,
-          url: sessionUrl(w.id, "response-time"),
+          url: sessionUrl(ws.ref, w.id, "response-time"),
         })),
         ...(include_histogram ? { histogram: st.hist.map((h) => ({ bucket_sec: h.b, count: h.n })) } : {}),
       },

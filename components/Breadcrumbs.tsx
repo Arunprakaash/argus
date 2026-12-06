@@ -4,31 +4,28 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useBreadcrumbTail } from "./breadcrumb-context";
 
-/** Top-level sections by path prefix; anything else is Sessions. */
-const SECTIONS = [
-  { prefix: "/dashboard/analytics", label: "Analytics" },
-  { prefix: "/dashboard/integrations", label: "Integrations" },
-  { prefix: "/dashboard/mcp", label: "MCP" },
-  { prefix: "/dashboard/functions", label: "Functions" },
-];
+/** Sections under a base path; the first whose prefix matches names the page. */
+export type Crumbs = { base: string; home: string; sections: { prefix: string; label: string }[]; detail?: { pattern: string; parent: string } };
 
-export default function Breadcrumbs() {
+export default function Breadcrumbs({ crumbs }: { crumbs: Crumbs }) {
   const path = usePathname();
   const { tail } = useBreadcrumbTail();
 
-  if (/^\/dashboard\/sessions\/.+/.test(path)) {
+  if (crumbs.detail && new RegExp(`^${crumbs.base}${crumbs.detail.pattern}`).test(path)) {
     return (
       <div className="crumb">
-        <Link href="/dashboard">Sessions</Link>
+        <Link href={crumbs.base}>{crumbs.detail.parent}</Link>
         <span className="sep">/</span>
         <b>{tail || "Session"}</b>
       </div>
     );
   }
-  const section = SECTIONS.find((s) => path.startsWith(s.prefix));
+  const section = [...crumbs.sections]
+    .sort((a, b) => b.prefix.length - a.prefix.length)
+    .find((s) => path === `${crumbs.base}${s.prefix}` || path.startsWith(`${crumbs.base}${s.prefix}/`));
   return (
     <div className="crumb">
-      <b>{section?.label ?? "Sessions"}</b>
+      <b>{section?.label ?? crumbs.home}</b>
     </div>
   );
 }

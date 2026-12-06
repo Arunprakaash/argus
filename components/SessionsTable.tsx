@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { statusBadgeClass, fmtDuration, titleCase } from "@/lib/format";
 import type { SessionRow } from "@/lib/data";
 import { PAGE_SIZE } from "@/lib/data";
+import { useWorkspace } from "./workspace-context";
 
 
 export default function SessionsTable({
@@ -22,6 +23,8 @@ export default function SessionsTable({
 }) {
   const router = useRouter();
   const params = useSearchParams();
+  const ws = useWorkspace();
+  const sessionHref = (id: string) => `${ws.path}/sessions/${id}`;
   const from = (page - 1) * PAGE_SIZE + 1;
   const [focused, setFocused] = useState(-1);
   const rowRefs = useRef<(HTMLTableRowElement | null)[]>([]);
@@ -39,7 +42,7 @@ export default function SessionsTable({
         e.preventDefault();
         setFocused((i) => { const n = Math.max(i - 1, 0); rowRefs.current[n]?.scrollIntoView({ block: "nearest" }); return n; });
       } else if (e.key === "Enter" && focused >= 0 && sessions[focused]) {
-        router.push(`/dashboard/sessions/${sessions[focused].id}`);
+        router.push(sessionHref(sessions[focused].id));
       }
     }
     window.addEventListener("keydown", handler);
@@ -77,8 +80,8 @@ export default function SessionsTable({
                 key={s.id}
                 ref={(el) => { rowRefs.current[i] = el; }}
                 className={`clickable${focused === i ? " kb-focused" : ""}`}
-                onClick={() => router.push(`/dashboard/sessions/${s.id}`)}
-                onMouseEnter={() => router.prefetch(`/dashboard/sessions/${s.id}`)}
+                onClick={() => router.push(sessionHref(s.id))}
+                onMouseEnter={() => router.prefetch(sessionHref(s.id))}
               >
                 <td style={{ fontWeight: 600 }}>{s.candidate_name || "Unknown"}</td>
                 <td>
