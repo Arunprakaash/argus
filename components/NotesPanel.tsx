@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { LocalTime } from "@/components/timezone";
 import { PERMISSIONS } from "@/lib/permissions";
-import { initials } from "@/lib/people";
 import type { Note, NoteThread } from "@/lib/notes";
+import Avatar from "./Avatar";
 import { CheckIcon, ReplyIcon, TrashIcon, UndoIcon } from "./icons";
 import { useCan } from "./workspace-context";
 
@@ -67,7 +67,7 @@ export default function NotesPanel({ sessionId, initial, viewer }: { sessionId: 
       <div className="notes-sidebar-list">
         {open.length === 0 && !showResolved && (
           <div className="empty notes-empty">
-            {resolved.length ? "All threads are resolved." : canWrite ? "No notes yet. Start a thread below." : "No notes yet."}
+            {resolved.length ? "All resolved." : "No notes yet."}
           </div>
         )}
         {(showResolved ? threads : open).map((t) => (
@@ -79,13 +79,12 @@ export default function NotesPanel({ sessionId, initial, viewer }: { sessionId: 
       {canWrite ? (
         <Composer
           className="notes-sidebar-compose"
-          placeholder="Start a thread: observations, false positives, follow-ups…"
-          footer={<span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>Posting as {viewer.label}</span>}
+          placeholder="Add a note…"
           submitLabel="Add note"
           onSubmit={(note) => api("POST", { note })}
         />
       ) : (
-        <p className="muted" style={{ fontSize: 12, padding: "10px 14px", margin: 0 }}>You have read-only access to this workspace.</p>
+        <p className="muted" style={{ fontSize: 12, padding: "10px 14px", margin: 0 }}>Read-only</p>
       )}
     </div>
   );
@@ -172,7 +171,7 @@ function Thread({ thread: t, api, canWrite, canDelete }: {
         <Composer
           className="nt-reply-box"
           autoFocus
-          placeholder="Reply in thread…"
+          placeholder="Reply…"
           submitLabel="Reply"
           onCancel={() => setReplying(false)}
           onSubmit={async (note) => {
@@ -194,9 +193,7 @@ function NoteView({ note: n, small = false, actions }: { note: Note; small?: boo
   return (
     <div className={`nt-note${small ? " nt-note-sm" : ""}`}>
       <div className="nt-meta">
-        <span className="nt-av" aria-hidden>
-          {n.author.avatarUrl ? <img src={n.author.avatarUrl} alt="" referrerPolicy="no-referrer" /> : initials({ name: n.author.name })}
-        </span>
+        <Avatar name={n.author.name} url={n.author.avatarUrl} size={small ? "xs" : "sm"} />
         <span className="note-author">{n.author.name}</span>
         <span className="muted" style={{ fontSize: 12 }}><LocalTime iso={n.createdAt} /></span>
         <span className="nt-acts">{actions}</span>

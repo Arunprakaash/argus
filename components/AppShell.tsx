@@ -5,9 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import ArgusMark from "./ArgusMark";
 import Breadcrumbs, { type Crumbs } from "./Breadcrumbs";
-import SignOutButton from "./SignOutButton";
+import AccountMenu, { type AccountViewer } from "./AccountMenu";
 import KeyboardShortcuts from "./KeyboardShortcuts";
-import { displayName, initials } from "@/lib/people";
 import WorkspaceSwitcher, { type SwitcherOrg } from "./WorkspaceSwitcher";
 import { BreadcrumbProvider } from "./breadcrumb-context";
 import { TimeZoneProvider } from "./timezone";
@@ -45,7 +44,7 @@ export default function AppShell({
   current,
   children,
 }: {
-  viewer: { email: string; name: string | null; avatarUrl: string | null };
+  viewer: AccountViewer;
   tz: string;
   collapsed?: boolean;
   /** Where the logo goes. */
@@ -141,16 +140,7 @@ export default function AppShell({
                 {nav.footer.map((item) => <NavLink key={item.href} item={item} />)}
               </nav>
             )}
-            <div className="side-me">
-              <span className="set-av" aria-hidden>
-                {viewer.avatarUrl ? <img src={viewer.avatarUrl} alt="" referrerPolicy="no-referrer" /> : initials(viewer)}
-              </span>
-              <span className="side-me-t">
-                <b>{displayName(viewer)}</b>
-                <small>{viewer.email}</small>
-              </span>
-              <SignOutButton compact />
-            </div>
+            <AccountMenu viewer={viewer} />
           </div>
         </aside>
 

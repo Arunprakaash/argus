@@ -5,9 +5,9 @@ import SignOutButton from "@/components/SignOutButton";
 import InviteActions from "./InviteActions";
 
 const DEAD: Record<Exclude<InvitationStatus, "pending">, string> = {
-  expired: "This invitation has expired. Ask the person who invited you to send a new one.",
-  revoked: "This invitation was withdrawn. Ask an admin of the organization for a new one.",
-  accepted: "This invitation was already used. Sign in to continue.",
+  expired: "This invitation has expired. Ask for a new one.",
+  revoked: "This invitation was withdrawn.",
+  accepted: "This invitation was already used.",
 };
 
 export default async function InvitePage({ params }: { params: Promise<{ token: string }> }) {
@@ -19,8 +19,8 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     return (
       <main className="auth-card">
         <h1>Invitation unavailable</h1>
-        <p>{status ? DEAD[status] : "This invitation link isn't valid. Check that you copied all of it."}</p>
-        <a className="btn" href="/login">Go to sign in</a>
+        <p>{status ? DEAD[status] : "This link isn't valid."}</p>
+        <a className="btn" href="/login">Sign in</a>
       </main>
     );
   }
@@ -30,16 +30,11 @@ export default async function InvitePage({ params }: { params: Promise<{ token: 
     <main className="auth-card">
       <h1>Join {inv.orgName}</h1>
       <p>
-        {inv.invitedBy ? <><b>{inv.invitedBy}</b> invited you</> : "You're invited"} to {inv.orgName} on Argus as{" "}
-        {ROLE_INFO[inv.role].title.toLowerCase()}
-        {inv.role === "member" && inv.workspaces.length > 0 && <> with access to {inv.workspaces.map((w) => w.name).join(", ")}</>}.
+        {inv.invitedBy ? <><b>{inv.invitedBy}</b> invited you</> : "You're invited"} as {ROLE_INFO[inv.role].title.toLowerCase()}.
       </p>
       {mismatch ? (
         <>
-          <p>
-            This invitation is for <b>{inv.email}</b>, but you&apos;re signed in as <b>{viewer.email}</b>. Sign out and
-            continue with {inv.email}.
-          </p>
+          <p>This invitation is for <b>{inv.email}</b>. You&apos;re signed in as {viewer.email}.</p>
           <div><SignOutButton /></div>
         </>
       ) : (

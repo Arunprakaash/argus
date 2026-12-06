@@ -13,11 +13,7 @@ export default async function MembersPage({ params }: { params: Promise<{ org: s
   ]);
 
   return (
-    <div className="content">
-      <h1 className="page">Members</h1>
-      <p className="sub">
-        Owners and admins see every workspace in {org.name}. Members see only the workspaces they&apos;re added to.
-      </p>
+    <div className="content set">
       <MembersClient
         orgId={org.id}
         viewerId={viewer.id}

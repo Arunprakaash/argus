@@ -16,9 +16,7 @@ export default async function WorkspacesPage({ params }: { params: Promise<{ org
   }));
 
   return (
-    <div className="content">
-      <h1 className="page">Workspaces</h1>
-      <p className="sub">One workspace per agent or environment. Sessions, integrations and API keys belong to a workspace.</p>
+    <div className="content set">
       <WorkspacesClient orgId={org.id} orgSlug={org.slug} canManage={canManage} workspaces={workspaces} />
     </div>
   );

@@ -32,18 +32,23 @@ export default function NewOrgForm() {
         <span className="field-label">Organization</span>
         <input className="inp" required autoFocus maxLength={80} placeholder="Acme Inc." value={orgName}
           onChange={(e) => { setOrgName(e.target.value); if (!touched.org) setOrgSlug(slugify(e.target.value)); }} />
-        <input className="inp mono" required maxLength={40} aria-label="Organization URL" value={orgSlug}
-          onChange={(e) => { setTouched((t) => ({ ...t, org: true })); setOrgSlug(e.target.value.toLowerCase()); }} />
+        <div className="inp-group">
+          <span>/</span>
+          <input className="inp mono" required maxLength={40} aria-label="Organization URL" value={orgSlug}
+            onChange={(e) => { setTouched((t) => ({ ...t, org: true })); setOrgSlug(e.target.value.toLowerCase()); }} />
+        </div>
       </label>
       <label className="field-group">
-        <span className="field-label">First workspace</span>
+        <span className="field-label">Workspace</span>
         <input className="inp" required maxLength={80} value={wsName}
           onChange={(e) => { setWsName(e.target.value); if (!touched.ws) setWsSlug(slugify(e.target.value)); }} />
-        <input className="inp mono" required maxLength={40} aria-label="Workspace URL" value={wsSlug}
-          onChange={(e) => { setTouched((t) => ({ ...t, ws: true })); setWsSlug(e.target.value.toLowerCase()); }} />
-        <span className="field-hint mono">/{orgSlug || "…"}/{wsSlug || "…"}</span>
+        <div className="inp-group">
+          <span>/{orgSlug || "…"}/</span>
+          <input className="inp mono" required maxLength={40} aria-label="Workspace URL" value={wsSlug}
+            onChange={(e) => { setTouched((t) => ({ ...t, ws: true })); setWsSlug(e.target.value.toLowerCase()); }} />
+        </div>
       </label>
-      <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Creating…" : "Create organization"}</button>
+      <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Creating…" : "Create"}</button>
       {error && <span className="set-msg err">{error}</span>}
     </form>
   );
