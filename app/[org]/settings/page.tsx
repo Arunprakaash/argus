@@ -8,7 +8,7 @@ export default async function OrgGeneralPage({ params }: { params: Promise<{ org
     <div className="content set">
       <div className="set-head"><h1 className="page">General</h1></div>
       <GeneralClient
-        org={{ id: org.id, name: org.name, slug: org.slug }}
+        org={{ id: org.id, name: org.name, slug: org.slug, logoUrl: org.logoUrl }}
         viewerId={viewer.id}
         canManage={canOrg(org, ORG_PERMISSIONS.manage)}
         canDelete={canOrg(org, ORG_PERMISSIONS.owners)}

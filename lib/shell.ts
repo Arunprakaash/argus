@@ -17,6 +17,7 @@ export function switcherFor(access: Access): SwitcherOrg[] {
   return access.orgs.map((o) => ({
     slug: o.slug,
     name: o.name,
+    logoUrl: o.logoUrl,
     settings: orgSettingsPath(o.slug),
     workspaces: access.workspaces
       .filter((w) => w.org.id === o.id)

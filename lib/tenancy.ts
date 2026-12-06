@@ -36,6 +36,7 @@ export type OrgAccess = {
   id: string;
   slug: string;
   name: string;
+  logoUrl: string | null;
   role: OrgRole;
   permissions: OrgPermission[];
 };
@@ -76,17 +77,17 @@ export const getAccess = cache(async (userId: string): Promise<Access> => {
   // workspace grants, in parallel.
   const sb = db();
   const [memberRes, grantRes] = await Promise.all([
-    sb.from("org_members").select("role, organizations!inner(id, slug, name, workspaces(id, slug, name))").eq("user_id", userId),
+    sb.from("org_members").select("role, organizations!inner(id, slug, name, logo_url, workspaces(id, slug, name))").eq("user_id", userId),
     sb.from("workspace_members").select("workspace_id, role").eq("user_id", userId),
   ]);
   if (memberRes.error) throw new Error(`getAccess: ${memberRes.error.message}`);
   if (grantRes.error) throw new Error(`getAccess grants: ${grantRes.error.message}`);
 
-  type OrgRow = { id: string; slug: string; name: string; workspaces: { id: string; slug: string; name: string }[] };
+  type OrgRow = { id: string; slug: string; name: string; logo_url: string | null; workspaces: { id: string; slug: string; name: string }[] };
   const memberships = (memberRes.data ?? []).flatMap((m) =>
     isOrgRole(m.role) ? [{ role: m.role, org: m.organizations as unknown as OrgRow }] : []);
 
-  const orgs: OrgAccess[] = memberships.map(({ role, org: o }) => ({ id: o.id, slug: o.slug, name: o.name, role, permissions: ORG_ROLE_PERMISSIONS[role] }));
+  const orgs: OrgAccess[] = memberships.map(({ role, org: o }) => ({ id: o.id, slug: o.slug, name: o.name, logoUrl: o.logo_url, role, permissions: ORG_ROLE_PERMISSIONS[role] }));
   orgs.sort((a, b) => a.name.localeCompare(b.name));
 
   const granted = new Map((grantRes.data ?? []).map((g) => [g.workspace_id as string, g.role as string]));
