@@ -1222,6 +1222,11 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--focus
 /* Email chips (components/EmailInput.tsx) */
 .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 5px 6px; border: 1px solid var(--border-strong); background: var(--surface); cursor: text; }
 .chips:focus-within { border-color: var(--focus); box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus) 22%, transparent); }
+/* Session header: when it ran (components/SessionWhen.tsx) */
+.meta-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.meta-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; font-size: 12px; color: var(--text); background: var(--panel); border: 1px solid var(--border); }
+.meta-chip svg { color: var(--muted); }
+.meta-chip-dim { color: var(--muted); }
 .chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 4px 2px 8px; font-size: 13px; background: var(--panel-2); border: 1px solid var(--border); }
 .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip.bad { background: var(--danger-tint); border-color: var(--danger); color: var(--danger-ink); }

@@ -54,6 +54,40 @@ export function fmtDate(iso?: string | null, timeZone?: string): string {
   });
 }
 
+/** "Thu, Dec 5, 2026" in the given zone. */
+export function fmtDay(iso: string, timeZone?: string): string {
+  return new Date(iso).toLocaleDateString("en-US", { timeZone, weekday: "short", month: "short", day: "numeric", year: "numeric" });
+}
+
+/** "4:40 AM" in the given zone. */
+export function fmtTimeOfDay(iso: string, timeZone?: string): string {
+  return new Date(iso).toLocaleTimeString("en-US", { timeZone, hour: "numeric", minute: "2-digit" });
+}
+
+const dayKey = (iso: string, timeZone?: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone });
+
+/** "4:40 – 4:44 AM"; "11:50 AM – 12:10 PM"; "11:50 PM – Dec 6, 12:10 AM" when it crosses midnight. */
+export function fmtTimeRange(startIso: string, endIso: string, timeZone?: string): string {
+  const start = fmtTimeOfDay(startIso, timeZone);
+  const end = fmtTimeOfDay(endIso, timeZone);
+  if (dayKey(startIso, timeZone) !== dayKey(endIso, timeZone)) {
+    const endDay = new Date(endIso).toLocaleDateString("en-US", { timeZone, month: "short", day: "numeric" });
+    return `${start} – ${endDay}, ${end}`;
+  }
+  const [startClock, startHalf] = start.split(" ");
+  const [, endHalf] = end.split(" ");
+  return startHalf === endHalf ? `${startClock} – ${end}` : `${start} – ${end}`;
+}
+
+/** Short zone name at that moment: "EST", "IST", "UTC"; an offset ("GMT+4") when there's no common one. */
+export function fmtZone(timeZone: string, at: Date = new Date()): string {
+  const name = (locale: string) =>
+    new Intl.DateTimeFormat(locale, { timeZone, timeZoneName: "short" }).formatToParts(at).find((p) => p.type === "timeZoneName")?.value ?? "";
+  const us = name("en-US");
+  // en-US only abbreviates US zones; en-IN knows IST.
+  return us.startsWith("GMT") && timeZone !== "UTC" ? (name("en-IN").startsWith("GMT") ? us : name("en-IN")) : us;
+}
+
 export function titleCase(s?: string | null): string {
   if (!s) return "—";
   return s.replace(/[_-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
