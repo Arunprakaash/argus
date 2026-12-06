@@ -4,7 +4,9 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Avatar from "@/components/Avatar";
 import Select, { type SelectOption } from "@/components/Select";
-import Sheet from "@/components/Sheet";
+import { Dialog, Sheet } from "@/components/Modal";
+import EmailInput from "@/components/EmailInput";
+import { MAX_INVITE_EMAILS, isEmail, splitEmails } from "@/lib/email";
 import { CopyIcon, GridIcon, MailIcon, PlusIcon, RefreshIcon, TrashIcon, XIcon } from "@/components/icons";
 import { displayName } from "@/lib/people";
 import { ORG_ROLES, ROLE_INFO, WORKSPACE_ROLES, WORKSPACE_ROLE_INFO, type OrgRole, type WorkspaceRole } from "@/lib/permissions";
@@ -163,7 +165,7 @@ export default function MembersClient({
         />
       )}
       {inviting && (
-        <InviteSheet orgId={orgId} canOwners={canOwners} workspaces={workspaces} onClose={() => { setInviting(false); router.refresh(); }} />
+        <InviteDialog orgId={orgId} canOwners={canOwners} workspaces={workspaces} onClose={() => { setInviting(false); router.refresh(); }} />
       )}
     </>
   );
@@ -190,7 +192,7 @@ function GrantList({ workspaces, grants, onChange }: { workspaces: Ws[]; grants:
 
 function AccessSheet({ member, workspaces, onClose, onChange }: { member: OrgMember; workspaces: Ws[]; onClose: () => void; onChange: (wsId: string, role: WorkspaceRole | null) => void }) {
   return (
-    <Sheet open onClose={onClose} title={displayName(member)} icon={<GridIcon size={18} />}
+    <Sheet onClose={onClose} title={displayName(member)} icon={<GridIcon size={18} />}
       footer={<><span className="grow" /><button type="button" className="btn btn-primary" onClick={onClose}>Done</button></>}>
       <div className="field-group">
         <span className="field-label">Workspace access</span>
@@ -222,18 +224,25 @@ const OUTCOME: Record<InviteOutcome["status"], string> = {
   invalid: "Not a valid email",
 };
 
-function InviteSheet({ orgId, canOwners, workspaces, onClose }: { orgId: string; canOwners: boolean; workspaces: Ws[]; onClose: () => void }) {
-  const [emails, setEmails] = useState("");
+function InviteDialog({ orgId, canOwners, workspaces, onClose }: { orgId: string; canOwners: boolean; workspaces: Ws[]; onClose: () => void }) {
+  const [emails, setEmails] = useState<string[]>([]);
   const [role, setRole] = useState<OrgRole>("member");
   const [grants, setGrants] = useState<Grants>(() => (workspaces.length === 1 ? { [workspaces[0].id]: "reviewer" } : {}));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<InviteOutcome[] | null>(null);
+  const [draft, setDraft] = useState("");
+  // What Send sends: the chips plus anything still being typed.
+  const typed = splitEmails(draft);
+  const pending = [...new Set([...emails, ...typed])];
+  const invalid = emails.filter((e) => !isEmail(e)).length; // flagged chips; half-typed text isn't an error yet
+  const canSend = pending.length > 0 && !invalid && typed.every(isEmail) && !busy;
 
   async function send() {
+    if (!canSend) return;
     setBusy(true);
     setError(null);
-    const r = await inviteMembers(orgId, { emails, role, grants: Object.entries(grants).map(([workspaceId, role]) => ({ workspaceId, role })) });
+    const r = await inviteMembers(orgId, { emails: pending, role, grants: Object.entries(grants).map(([workspaceId, role]) => ({ workspaceId, role })) });
     setBusy(false);
     if (!r.ok) return setError(r.error);
     setResults(r.results);
@@ -242,10 +251,9 @@ function InviteSheet({ orgId, canOwners, workspaces, onClose }: { orgId: string;
   const roles = [...ORG_ROLES].reverse().filter((r) => canOwners || r !== "owner");
 
   return (
-    <Sheet
-      open
+    <Dialog
       onClose={onClose}
-      title="Invite"
+      title="Invite people"
       icon={<MailIcon size={18} />}
       footer={
         <>
@@ -256,7 +264,7 @@ function InviteSheet({ orgId, canOwners, workspaces, onClose }: { orgId: string;
           ) : (
             <>
               <button type="button" className="btn" onClick={onClose}>Cancel</button>
-              <button type="button" className="btn btn-primary" onClick={send} disabled={busy || !emails.trim()}>{busy ? "Sending…" : "Send"}</button>
+              <button type="button" className="btn btn-primary" onClick={send} disabled={!canSend}>{busy ? "Sending…" : pending.length > 1 ? `Send ${pending.length} invites` : "Send invite"}</button>
             </>
           )}
         </>
@@ -276,10 +284,13 @@ function InviteSheet({ orgId, canOwners, workspaces, onClose }: { orgId: string;
         </div>
       ) : (
         <div className="field-group" style={{ gap: 20 }}>
-          <label className="field-group">
-            <span className="field-label">Emails</span>
-            <textarea className="inp" rows={3} autoFocus placeholder="name@company.com" value={emails} onChange={(e) => setEmails(e.target.value)} />
-          </label>
+          <div className="field-group">
+            <span className="field-label">Email addresses</span>
+            <EmailInput label="Email addresses" value={emails} onChange={setEmails} draft={draft} onDraftChange={setDraft} onSubmit={send} max={MAX_INVITE_EMAILS} autoFocus />
+            <span className={invalid ? "field-hint err" : "field-hint"}>
+              {invalid ? `Remove ${invalid === 1 ? "the address" : `the ${invalid} addresses`} in red to send.` : "Press Enter or comma after each address, or paste a list."}
+            </span>
+          </div>
           <div className="field-group">
             <span className="field-label">Role</span>
             <div className="seg seg-text" role="radiogroup" aria-label="Role">
@@ -303,6 +314,6 @@ function InviteSheet({ orgId, canOwners, workspaces, onClose }: { orgId: string;
           )}
         </div>
       )}
-    </Sheet>
+    </Dialog>
   );
 }

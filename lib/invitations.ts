@@ -19,9 +19,6 @@ export function newInviteToken(): { token: string; tokenHash: string; expiresAt:
 
 export const inviteUrl = (token: string) => `${env.appUrl()}/invite/${token}`;
 
-export const normalizeEmail = (email: string) => email.trim().toLowerCase();
-export const isEmail = (email: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-
 export type InvitationStatus = "pending" | "expired" | "revoked" | "accepted";
 
 export type InvitationView = {

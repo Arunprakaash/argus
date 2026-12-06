@@ -7,7 +7,8 @@ import { orgForAction, envCredentialsWorkspace } from "@/lib/tenancy";
 import { displayName } from "@/lib/people";
 import { slugProblem } from "@/lib/slug";
 import { ORG_PERMISSIONS, isOrgRole, isWorkspaceRole, type OrgRole, type WorkspaceRole } from "@/lib/permissions";
-import { inviteUrl, isEmail, newInviteToken, normalizeEmail, sendInviteEmail } from "@/lib/invitations";
+import { inviteUrl, newInviteToken, sendInviteEmail } from "@/lib/invitations";
+import { MAX_INVITE_EMAILS, isEmail, normalizeEmail } from "@/lib/email";
 import { ORG_LOGO, isLogoType, isLogoUrl } from "@/lib/org-logo";
 
 // Org settings mutations. Every action re-checks the caller's org permission;
@@ -162,7 +163,7 @@ export type InviteOutcome = { email: string; status: "sent" | "link" | "member" 
 
 export async function inviteMembers(
   orgId: string,
-  input: { emails: string; role: string; grants: { workspaceId: string; role: string }[] },
+  input: { emails: string[]; role: string; grants: { workspaceId: string; role: string }[] },
 ): Promise<ActionResult<{ results: InviteOutcome[] }>> {
   const r = await orgForAction(orgId, ORG_PERMISSIONS.members);
   if ("error" in r) return fail(r.error);
@@ -171,9 +172,9 @@ export async function inviteMembers(
   if (touchesOwner(role) && !r.org.permissions.includes(ORG_PERMISSIONS.owners)) return fail("Only owners can invite owners.");
 
   const grants = input.grants.filter((g): g is { workspaceId: string; role: WorkspaceRole } => isWorkspaceRole(g.role));
-  const emails = [...new Set(input.emails.split(/[\s,;]+/).map(normalizeEmail).filter(Boolean))];
+  const emails = [...new Set(input.emails.map(normalizeEmail).filter(Boolean))];
   if (!emails.length) return fail("Add at least one email address.");
-  if (emails.length > 50) return fail("Invite at most 50 people at a time.");
+  if (emails.length > MAX_INVITE_EMAILS) return fail(`Invite at most ${MAX_INVITE_EMAILS} people at a time.`);
 
   const sb = db();
   // Workspace grants must point into this org (the FK would reject others anyway).
