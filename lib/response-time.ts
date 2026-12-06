@@ -8,7 +8,8 @@
 //   end_of_turn_delay (endpointing wait) + llm_node_ttft + tts_node_ttfb (+ anything
 //   the timers don't cover: tool calls, retries).
 
-export type StageKey = "eot" | "llm" | "tts" | "other";
+export const STAGE_KEYS = ["eot", "llm", "tts", "other"] as const;
+export type StageKey = (typeof STAGE_KEYS)[number];
 
 /** `color` is a solid swatch (lines, tooltip keys); `fill` paints areas. The
  *  endpointing wait is a fixed pause, so it is a hatched neutral and the
@@ -24,7 +25,8 @@ export const STAGES: { key: StageKey; label: string; short: string; color: strin
 export const SLOW_SEC = 3;
 export const VERY_SLOW_SEC = 5;
 
-export type LatencyLevel = "ok" | "slow" | "very_slow";
+export const LATENCY_LEVELS = ["ok", "slow", "very_slow"] as const;
+export type LatencyLevel = (typeof LATENCY_LEVELS)[number];
 export function latencyLevel(sec: number): LatencyLevel {
   return sec >= VERY_SLOW_SEC ? "very_slow" : sec >= SLOW_SEC ? "slow" : "ok";
 }
@@ -71,7 +73,7 @@ function itemText(content: unknown): string {
   return "";
 }
 
-const TOOL_LABELS: Record<string, string> = {
+export const TOOL_LABELS: Record<string, string> = {
   handle_out_of_context: "Out of context",
   handle_profanity: "Profanity detected",
   handle_prompt_injection: "Prompt injection attempt",

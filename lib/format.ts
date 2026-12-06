@@ -58,3 +58,9 @@ export function titleCase(s?: string | null): string {
   if (!s) return "—";
   return s.replace(/[_-]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
+
+/** Candidate name for display: ALL-CAPS names become Title Case; missing → null. */
+export function displayName(n?: string | null): string | null {
+  if (!n) return null;
+  return n === n.toUpperCase() ? n.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase()) : n;
+}

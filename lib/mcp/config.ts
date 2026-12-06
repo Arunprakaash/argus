@@ -1,5 +1,6 @@
 import { env, intEnv } from "../env";
 import pkg from "../../package.json";
+import type { Period } from "../tz";
 
 // Every tunable the MCP server uses lives here; nothing else hardcodes them.
 
@@ -31,13 +32,15 @@ export const mcpConfig = {
     flags: { default: intEnv("MCP_FLAGS_PAGE", 30), max: 100 },
   },
 
+  /** Default windows when the caller doesn't pass a period. */
+  defaultPeriod: { sessions: "30d", stats: "7d", flags: "7d" } satisfies Record<string, Period>,
+
   /** Clip long free text (agent/candidate lines, tool args) in summaries. */
   snippetChars: intEnv("MCP_SNIPPET_CHARS", 200),
 
   cache: {
     listsMs: intEnv("MCP_LIST_TTL_MS", 3_600_000),
     resourceMs: intEnv("MCP_RESOURCE_TTL_MS", 60_000),
-    liveResourceMs: intEnv("MCP_LIVE_RESOURCE_TTL_MS", 10_000),
   },
 } as const;
 

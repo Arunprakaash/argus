@@ -1,6 +1,7 @@
 import * as z from "zod/v4";
 import { PERIODS } from "../tz";
 import { SESSION_STATUSES } from "../data";
+import { STAGES, type StageKey } from "../response-time";
 import { ToolError } from "./errors";
 
 // Shared argument and result pieces, so each concept is defined once.
@@ -13,6 +14,12 @@ export const Cursor = z.string().max(200).describe("Opaque cursor from a previou
 
 export const limitSchema = (page: { default: number; max: number }) =>
   z.number().int().min(1).max(page.max).default(page.default).describe(`Items per page (1–${page.max}, default ${page.default})`);
+
+/** Seconds per latency stage, keys and descriptions from STAGES. */
+export const stageSecondsShape = Object.fromEntries(
+  STAGES.map((s) => [s.key, z.number().describe(`${s.label}, seconds`)]),
+) as Record<StageKey, z.ZodNumber>;
+export const StageSeconds = z.object(stageSecondsShape);
 
 export const NextCursor = z.string().nullable().describe("Pass as cursor to get the next page; null at the end");
 

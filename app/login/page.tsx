@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
+import { safeNextPath } from "@/lib/safe-redirect";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -10,13 +11,15 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
+  // Where to go after sign-in, e.g. back to the OAuth consent screen.
+  const next = safeNextPath(typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("next") : null);
 
   async function signInWithGoogle() {
     setError(null);
     const supabase = supabaseBrowser();
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${origin}/auth/callback?next=/dashboard` },
+      options: { redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(next)}` },
     });
     if (error) setError(error.message);
   }
@@ -29,7 +32,7 @@ export default function LoginPage() {
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setLoading(false);
     if (error) setError(error.message);
-    else window.location.href = "/dashboard";
+    else window.location.href = next;
   }
 
   const inputStyle: React.CSSProperties = {

@@ -10,13 +10,13 @@ function optional(name: string, fallback = ""): string {
   return process.env[name] ?? fallback;
 }
 
-/** Public origin of this deployment: APP_URL, else Vercel's production host. */
+/** Public origin of this deployment: ARGUS_APP_URL, else Vercel's production host. */
 function appUrl(): string {
-  const explicit = process.env.APP_URL;
+  const explicit = process.env.ARGUS_APP_URL;
   if (explicit) return explicit.replace(/\/+$/, "");
   const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
   if (vercel) return `https://${vercel}`;
-  throw new Error("Missing required env var: APP_URL");
+  throw new Error("Missing required env var: ARGUS_APP_URL");
 }
 
 export const env = {
