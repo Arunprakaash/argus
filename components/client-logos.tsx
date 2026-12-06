@@ -67,3 +67,4 @@ export function ClientLogo({ name, size = 20 }: { name: string; size?: number })
     </span>
   );
 }
+

@@ -9,7 +9,7 @@ import { LAST_WORKSPACE_COOKIE } from "@/lib/shell-cookies";
 // authenticate with their own keys. Also remembers the last workspace opened.
 
 /** Pages reachable without signing in. */
-const PUBLIC_PREFIXES = ["/login", "/auth", "/invite", "/oauth", "/.well-known"];
+const PUBLIC_PREFIXES = ["/login", "/signup", "/auth", "/invite", "/oauth", "/.well-known"];
 const isPublic = (path: string) => PUBLIC_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
 
 /** "/{org}/{workspace}/…" → "org/workspace", or null for any other path. */

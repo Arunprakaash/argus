@@ -1,5 +1,6 @@
 "use server";
 
+import { MIN_PASSWORD } from "@/lib/auth-paths";
 import { db } from "@/lib/db";
 import { getAccess, getViewer } from "@/lib/tenancy";
 import { invitationByToken, type InvitationView } from "@/lib/invitations";
@@ -8,7 +9,6 @@ import { orgPath } from "@/lib/slug";
 
 type Result = { ok: true; path: string } | { ok: false; error: string };
 
-const MIN_PASSWORD = 8;
 
 async function pending(token: string): Promise<InvitationView | string> {
   const inv = await invitationByToken(token);
