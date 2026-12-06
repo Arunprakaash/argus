@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import AuthLayout from "@/components/AuthLayout";
-import GoogleButton from "@/components/GoogleButton";
-import { AUTH_PATHS, callbackUrl } from "@/lib/auth-paths";
+import { AUTH_PATHS } from "@/lib/auth-paths";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { safeNextPath } from "@/lib/safe-redirect";
 
@@ -22,15 +21,6 @@ export default function LoginPage() {
     setError(q.get("error"));
   }, []);
 
-  async function google() {
-    setError(null);
-    const { error } = await supabaseBrowser().auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: callbackUrl(window.location.origin, next) },
-    });
-    if (error) setError(error.message);
-  }
-
   async function signIn(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
@@ -48,9 +38,6 @@ export default function LoginPage() {
     <AuthLayout>
       <h1 className="auth-title">Sign in</h1>
       <p className="auth-sub">Welcome back. Sign in to review your sessions.</p>
-
-      <GoogleButton onClick={google} />
-      <div className="auth-or">or</div>
 
       <form className="auth-form" onSubmit={signIn}>
         <div className="auth-field">

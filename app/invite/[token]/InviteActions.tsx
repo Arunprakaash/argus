@@ -1,9 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import GoogleButton from "@/components/GoogleButton";
-import { AUTH_PATHS, MIN_PASSWORD, callbackUrl } from "@/lib/auth-paths";
-import { supabaseBrowser } from "@/lib/supabase-browser";
+import { AUTH_PATHS, MIN_PASSWORD } from "@/lib/auth-paths";
 import { acceptInvite, signUpWithInvite } from "./actions";
 
 export default function InviteActions({ token, email, signedIn }: { token: string; email: string; signedIn: boolean }) {
@@ -24,15 +22,6 @@ export default function InviteActions({ token, email, signedIn }: { token: strin
     window.location.href = r.path;
   }
 
-  async function google() {
-    setError(null);
-    const { error } = await supabaseBrowser().auth.signInWithOAuth({
-      provider: "google",
-      options: { redirectTo: callbackUrl(window.location.origin, here), queryParams: { login_hint: email } },
-    });
-    if (error) setError(error.message);
-  }
-
   if (signedIn) {
     return (
       <>
@@ -46,8 +35,6 @@ export default function InviteActions({ token, email, signedIn }: { token: strin
 
   return (
     <>
-      <GoogleButton onClick={google} />
-      <div className="auth-or">or create a password</div>
       <form className="auth-form" onSubmit={(e) => { e.preventDefault(); done(signUpWithInvite(token, { name, password })); }}>
         <div className="auth-field">
           <label htmlFor="email">Email</label>

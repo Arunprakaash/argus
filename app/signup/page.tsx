@@ -8,7 +8,7 @@ export const metadata = { title: "Get access · Argus" };
 const STEPS = [
   "Ask an admin in your organization to invite your work email. They do it from Settings → Members.",
   "Open the invitation email and follow its link.",
-  "Continue with Google, or set a password. You're in.",
+  "Set your name and a password. You're in.",
 ];
 
 export default function SignUpPage() {

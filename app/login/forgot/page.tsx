@@ -39,7 +39,7 @@ export default function ForgotPasswordPage() {
   return (
     <AuthLayout>
       <h1 className="auth-title">Reset your password</h1>
-      <p className="auth-sub">Enter your email and we&apos;ll send you a link to set a new one. Signed in with Google? Use Google instead.</p>
+      <p className="auth-sub">Enter your email and we&apos;ll send you a link to set a new one.</p>
       <form className="auth-form" onSubmit={send}>
         <div className="auth-field">
           <label htmlFor="email">Email</label>
