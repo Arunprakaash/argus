@@ -308,7 +308,8 @@ function Composer({ className, placeholder, submitLabel, autoFocus, onSubmit, on
               if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(matches[active]); return; }
               if (e.key === "Escape") { e.preventDefault(); setQuery(null); return; }
             }
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); }
+            // Enter sends; Shift+Enter is a new line. Not while an IME is composing text.
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
             if (e.key === "Escape" && onCancel) onCancel();
           }}
           rows={onCancel ? 2 : 3}
