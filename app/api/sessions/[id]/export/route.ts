@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { callerForSession, isDenied } from "@/lib/api-auth";
 import { PERMISSIONS } from "@/lib/permissions";
 import { getSessionDetail } from "@/lib/data";
-import { fmtDuration, fmtDate } from "@/lib/format";
+import { fmtDuration, fmtDate, titleCase } from "@/lib/format";
+import { fmtUsd } from "@/lib/cost";
+import { fmtClock, fmtSec, latencyLevel, MARKER_NAME, STAGES, toolLabel, type Reply } from "@/lib/response-time";
+import { replyStats, round } from "@/lib/mcp/shape";
 import { noteText } from "@/lib/notes";
 import * as XLSX from "xlsx";
 
@@ -19,12 +22,20 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const s = data.session as any;
   const coverage = (data.analyses["coverage_recheck"] as any)?.verdict;
   const issues = (data.analyses["issue_detection"] as any)?.verdict;
+  const completion = (data.analyses["completion"] as any)?.verdict;
+  const quality = (data.analyses["quality"] as any)?.verdict as Record<string, unknown> | undefined;
+  const activity = data.activity;
+  const replies: Reply[] = activity?.replies ?? [];
+  const rt = replyStats(replies);
+  /** Seconds from the session start, as m:ss (activity times are epoch seconds). */
+  const sinceStart = (epochSec: number) => (activity ? fmtClock(epochSec - activity.start) : "");
+  const LEVEL = { ok: "OK", slow: "Slow", very_slow: "Very slow" } as const;
   const missing: string[] = coverage?.missing ?? [];
   const fixedQ: string[] = s.fixed_questions ?? [];
 
   const wb = XLSX.utils.book_new();
 
-  // ── Sheet 1: Summary ────────────────────────────────────────────
+  // ── Sheet: Summary ────────────────────────────────────────────
   const summaryRows = [
     ["Field", "Value"],
     ["Candidate", s.candidate_name ?? ""],
@@ -32,12 +43,19 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     ["Agent", s.agent_name ?? ""],
     ["Interview Type", s.interview_type ?? ""],
     ["Status", s.status],
+    ["Completion", completion?.cleanlyCompleted ? "Clean" : titleCase(s.completion_reason)],
     ["Completion Reason", s.completion_reason ?? ""],
     ["Started At", s.started_at ? fmtDate(s.started_at) : ""],
     ["Ended At", s.ended_at ? fmtDate(s.ended_at) : ""],
     ["Duration", s.duration_sec ? fmtDuration(s.duration_sec) : ""],
     ["Questions Coverage", fixedQ.length ? `${fixedQ.length - missing.length} / ${fixedQ.length} asked` : ""],
     ["Issues Detected", issues?.findings?.length ?? 0],
+    ["Flags", data.flags.length],
+    ["Agent Replies", rt.replies],
+    ["Median Response Time", replies.length ? fmtSec(rt.median_sec) : ""],
+    ["P90 Response Time", replies.length ? fmtSec(rt.p90_sec) : ""],
+    ["Slow Replies", replies.length ? `${rt.slow} (${rt.very_slow} very slow)` : ""],
+    ["Session Cost", data.cost.totalUsd != null ? fmtUsd(data.cost.totalUsd) : ""],
     ["Judge Verdict", coverage?.agreesWithAgent === true ? "✓ Correct" : coverage?.agreesWithAgent === false ? "✗ Disagreed" : "—"],
     ["Session ID", s.id],
   ];
@@ -45,7 +63,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   wsSummary["!cols"] = [{ wch: 22 }, { wch: 48 }];
   XLSX.utils.book_append_sheet(wb, wsSummary, "Summary");
 
-  // ── Sheet 2: Questions ──────────────────────────────────────────
+  // ── Sheet: Questions ──────────────────────────────────────────
   if (fixedQ.length) {
     const qRows = [["#", "Status", "Question"]];
     fixedQ.forEach((q, i) => {
@@ -56,7 +74,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     XLSX.utils.book_append_sheet(wb, wsQ, "Questions");
   }
 
-  // ── Sheet 3: Issues ─────────────────────────────────────────────
+  // ── Sheet: Issues ─────────────────────────────────────────────
   if (issues?.findings?.length) {
     const iRows = [["#", "Severity", "Category", "Evidence"]];
     issues.findings.forEach((f: any, i: number) => {
@@ -67,7 +85,42 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     XLSX.utils.book_append_sheet(wb, wsI, "Issues");
   }
 
-  // ── Sheet 4: Transcript ─────────────────────────────────────────
+  // ── Sheet: Response times (one row per agent reply) ─────────────
+  if (replies.length) {
+    const rRows: (string | number)[][] = [["Reply", "At", "Total (s)", ...STAGES.map((st) => `${st.short} (s)`), "Level", "Tool Calls", "Candidate Said", "Agent Said"]];
+    for (const r of replies) {
+      rRows.push([
+        r.n, sinceStart(r.at), round(r.e2e) ?? "", ...STAGES.map((st) => round(r[st.key]) ?? ""),
+        LEVEL[latencyLevel(r.e2e)], r.tools.map(toolLabel).join(", "), r.userText, r.text,
+      ]);
+    }
+    const wsR = XLSX.utils.aoa_to_sheet(rRows);
+    wsR["!cols"] = [{ wch: 6 }, { wch: 7 }, { wch: 9 }, ...STAGES.map(() => ({ wch: 12 })), { wch: 10 }, { wch: 22 }, { wch: 50 }, { wch: 60 }];
+    XLSX.utils.book_append_sheet(wb, wsR, "Response Times");
+  }
+
+  // ── Sheet: Flags ────────────────────────────────────────────────
+  if (data.flags.length) {
+    const fRows: (string | number)[][] = [["#", "Type", "At", "Time", "Details"]];
+    data.flags.forEach((f: any, i: number) => {
+      const details = f.data && Object.keys(f.data).length ? JSON.stringify(f.data) : "";
+      fRows.push([i + 1, titleCase(f.type), f.ts ? sinceStart(new Date(f.ts).getTime() / 1000) : "", fmtDate(f.ts), details]);
+    });
+    const wsF = XLSX.utils.aoa_to_sheet(fRows);
+    wsF["!cols"] = [{ wch: 4 }, { wch: 22 }, { wch: 7 }, { wch: 22 }, { wch: 80 }];
+    XLSX.utils.book_append_sheet(wb, wsF, "Flags");
+  }
+
+  // ── Sheet: Timeline (tool calls, interruptions, flags, proctoring, room, close) ──
+  if (activity?.markers.length) {
+    const mRows: string[][] = [["At", "Event", "What", "Details"]];
+    for (const m of activity.markers) mRows.push([sinceStart(m.at), MARKER_NAME[m.kind], m.label, m.detail ?? ""]);
+    const wsM = XLSX.utils.aoa_to_sheet(mRows);
+    wsM["!cols"] = [{ wch: 7 }, { wch: 16 }, { wch: 36 }, { wch: 80 }];
+    XLSX.utils.book_append_sheet(wb, wsM, "Timeline");
+  }
+
+  // ── Sheet: Transcript ─────────────────────────────────────────
   const txRows = [["Turn", "Timestamp", "Role", "Speaker", "Message"]];
   data.transcript.forEach((t: any, i: number) => {
     const speaker = t.role === "assistant" ? (s.agent_name ?? "Agent") : (s.candidate_name ?? "Candidate");
@@ -80,7 +133,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   wsTx["!cols"] = [{ wch: 5 }, { wch: 10 }, { wch: 10 }, { wch: 18 }, { wch: 100 }];
   XLSX.utils.book_append_sheet(wb, wsTx, "Transcript");
 
-  // ── Sheet 5: Notes ──────────────────────────────────────────────
+  // ── Sheet: Notes ──────────────────────────────────────────────
   if (data.threads.length) {
     // One row per note; replies carry their thread's number.
     const nRows: (string | number)[][] = [["Thread", "Author", "Created At", "Note", "Status"]];
@@ -91,6 +144,15 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const wsN = XLSX.utils.aoa_to_sheet(nRows);
     wsN["!cols"] = [{ wch: 7 }, { wch: 18 }, { wch: 20 }, { wch: 80 }, { wch: 22 }];
     XLSX.utils.book_append_sheet(wb, wsN, "Notes");
+  }
+
+  // ── Sheet: Quality ──────────────────────────────────────────────
+  if (quality && Object.keys(quality).length) {
+    const qRows: string[][] = [["Field", "Value"]];
+    for (const [k, v] of Object.entries(quality)) qRows.push([titleCase(k), typeof v === "object" ? JSON.stringify(v) : String(v)]);
+    const wsQl = XLSX.utils.aoa_to_sheet(qRows);
+    wsQl["!cols"] = [{ wch: 26 }, { wch: 80 }];
+    XLSX.utils.book_append_sheet(wb, wsQl, "Quality");
   }
 
   const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
