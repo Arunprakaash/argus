@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { LocalTime } from "@/components/timezone";
 import { STAGES, latencyLevel, fmtSec, fmtClock, toolLabel, type Activity, type Marker } from "@/lib/response-time";
 import { useChartTip } from "./ChartTip";
 
 type LogEvent = { id: string | number; source: string; type: string; ts: string; summary?: string };
 
-const LABEL_W = 116;
+const LABEL_W = 124;
 const MIN_SPAN = 4; // seconds — the closest you can zoom in
 const DRAG_PX = 5;  // movement before a press becomes a zoom-drag
 
@@ -22,11 +22,28 @@ function fitView(from: number, to: number, start: number, end: number): View {
   return { from: f, to: f + span };
 }
 
-const MARKER_GLYPH: Record<string, string> = {
-  tool: "◆", interruption: "↯", flag: "⚑", vision: "◉", room: "○", close: "■",
+/* One icon per kind of event (Lucide paths), so the events lane reads at a glance. */
+const ICON_PATHS: Record<string, string[]> = {
+  tool: ["M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"],
+  interruption: ["M13 2 3 14h9l-1 8 10-12h-9l1-8z"],
+  flag: ["M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z", "M4 22v-7"],
+  vision: ["M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z", "M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"],
+  room: ["M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2", "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z"],
+  close: ["M12 2v10", "M18.4 6.6a9 9 0 1 1-12.77.04"],
+  alert: ["M12 9v4", "M12 17h.01", "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"],
+  timer: ["M10 2h4", "M12 14l3-3", "M12 6a8 8 0 1 0 0 16 8 8 0 0 0 0-16z"],
+  pulse: ["M22 12h-4l-3 9L9 3l-3 9H2"],
 };
+function Icon({ name, size = 12, stroke = 2.2 }: { name: string; size?: number; stroke?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {(ICON_PATHS[name] ?? ICON_PATHS.tool).map((d) => <path key={d} d={d} />)}
+    </svg>
+  );
+}
+const MARKER_KINDS = ["tool", "interruption", "flag", "vision", "room", "close"] as const;
 const MARKER_NAME: Record<string, string> = {
-  tool: "Tool call", interruption: "False interruption", flag: "Flag", vision: "Proctoring", room: "Room", close: "Closed",
+  tool: "Tool call", interruption: "Interruption", flag: "Flag", vision: "Proctoring", room: "Room", close: "Session closed",
 };
 
 const LOG_GROUPS: { key: string; label: string; match: (t: string) => boolean; defaultOn: boolean }[] = [
@@ -51,6 +68,7 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
   const [width, setWidth] = useState(800);
   const [view, setView] = useState<View>(null);
   const [sel, setSel] = useState<{ a: number; b: number } | null>(null);
+  const [guide, setGuide] = useState<number | null>(null);
   const drag = useRef<{ x0: number; id: number; active: boolean } | null>(null);
   const [groups, setGroups] = useState<Record<string, boolean>>(
     Object.fromEntries([...LOG_GROUPS.map((g) => [g.key, g.defaultOn]), ["other", true]]),
@@ -155,16 +173,43 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
   const pct = (v: number) => `${Math.round((v / duration) * 100)}%`;
   const span = (from: number, to: number) => `${fmtClock(from - start)}–${fmtClock(to - start)} · ${fmtSec(to - from)}`;
 
-  // Collision-avoid marker rows so nearby events don't overlap.
+  // Place event badges on two rows; anything still too close joins the nearest
+  // badge as a group (shown with a count), so badges never overlap.
   const placedMarkers = useMemo(() => {
-    const rows: number[] = [];
-    return markers.filter((m) => m.at >= vFrom && m.at <= vTo).sort((a, b) => a.at - b.at).map((m) => {
-      const px = Math.min(width - 8, Math.max(8, (m.at - vFrom) * pxPerSec));
-      let row = rows.findIndex((last) => px - last > 16);
-      if (row === -1) { row = rows.length; rows.push(px); } else rows[row] = px;
-      return { m, px, row: Math.min(row, 2) };
-    });
+    const GAP = 25;
+    const groups: { ms: Marker[]; px: number; row: number }[] = [];
+    const last: (typeof groups[number] | undefined)[] = [undefined, undefined];
+    for (const m of markers.filter((m) => m.at >= vFrom && m.at <= vTo).sort((a, b) => a.at - b.at)) {
+      const px = Math.min(width - 12, Math.max(12, (m.at - vFrom) * pxPerSec));
+      const row = last.findIndex((g) => !g || px - g.px >= GAP);
+      if (row !== -1) {
+        const g = { ms: [m], px, row };
+        groups.push(g);
+        last[row] = g;
+      } else {
+        // join whichever row's latest badge is closest
+        const g = (px - last[0]!.px <= px - last[1]!.px ? last[0] : last[1])!;
+        g.ms.push(m);
+      }
+    }
+    return groups;
   }, [markers, vFrom, vTo, pxPerSec, width]);
+
+  // Slow replies print their time next to the bar only where it won't collide.
+  const waitLabels = useMemo(() => {
+    const show = new Set<number>();
+    const vis = replies.filter((r) => r.at > vFrom && r.waitFrom < vTo).sort((a, b) => a.waitFrom - b.waitFrom);
+    let busyTo = -Infinity;
+    vis.forEach((r, i) => {
+      const l = Math.max(0, (r.waitFrom - vFrom) * pxPerSec), rgt = Math.min(width, (r.at - vFrom) * pxPerSec);
+      if (latencyLevel(r.e2e) === "ok") { busyTo = Math.max(busyTo, rgt); return; }
+      if (rgt - l > 44) { busyTo = Math.max(busyTo, rgt); return; } // fits inside the bar
+      const from = rgt + 4, to = from + (latencyLevel(r.e2e) === "very_slow" ? 46 : 34);
+      const next = vis[i + 1] ? (vis[i + 1].waitFrom - vFrom) * pxPerSec : Infinity;
+      if (from > busyTo + 2 && to < next - 2 && to < width) { show.add(r.n); busyTo = to; } else busyTo = Math.max(busyTo, rgt);
+    });
+    return show;
+  }, [replies, vFrom, vTo, pxPerSec, width]);
 
   const visibleEvents = events.filter((e) => groups[groupOf(e.type)] ?? true);
 
@@ -196,6 +241,7 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
             <span><i className="tl-key cand" />Candidate</span>
             <span><i className="tl-key agent" />Agent</span>
             <span><i className="tl-key think" />Thinking</span>
+            <i className="tl-sep" />
             <span><i className="tl-key wait" />Reply wait</span>
             <span><i className="tl-key wait slow" />3s+</span>
             <span><i className="tl-key wait very" />5s+</span>
@@ -203,10 +249,10 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
           <div className="tl-frame">
             <div className="tl-labels" style={{ width: LABEL_W }}>
               <div className="tl-axis-l" />
-              <div className="tl-lane-l">Candidate</div>
-              <div className="tl-lane-l">Agent</div>
-              <div className="tl-lane-l">Reply wait</div>
-              <div className="tl-lane-l tl-ev-l">Events</div>
+              <div className="tl-lane-l"><i className="tl-dot" style={{ background: "var(--tl-cand)" }} />Candidate</div>
+              <div className="tl-lane-l"><i className="tl-dot" style={{ background: "var(--tl-agent)" }} />Agent</div>
+              <div className="tl-lane-l"><Icon name="timer" size={14} stroke={2} />Reply wait</div>
+              <div className="tl-lane-l tl-ev-l"><Icon name="pulse" size={14} stroke={2} />Events</div>
             </div>
             <div className={`tl-scroll${sel ? " dragging" : ""}`} ref={trackRef} {...dragHandlers}>
               <div className="tl-track">
@@ -218,6 +264,7 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
                 <div className="tl-gridlines">
                   {ticks.map((t) => <i key={t} style={{ left: x(start + t) }} />)}
                 </div>
+                {guide != null && !sel && <div className="tl-guide" style={{ left: guide }} />}
                 {sel && (
                   <div className="tl-sel" style={{ left: Math.min(sel.a, sel.b), width: Math.abs(sel.b - sel.a) }}>
                     <span>{fmtClock(vFrom - start + Math.min(sel.a, sel.b) / pxPerSec)}–{fmtClock(vFrom - start + Math.max(sel.a, sel.b) / pxPerSec)}</span>
@@ -260,38 +307,46 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
                 <div className="tl-lane">
                   {replies.filter((r) => inView(r.waitFrom, r.at)).map((r) => {
                     const lvl = latencyLevel(r.e2e);
+                    const cls = lvl === "very_slow" ? "very" : lvl;
                     const b = box(r.waitFrom, r.at);
-                    const w = b.width;
+                    const label = lvl === "ok" ? null : <>{lvl === "very_slow" && <Icon name="alert" size={10} stroke={2.6} />}{fmtSec(r.e2e)}</>;
+                    const inside = b.width > 44;
                     return (
-                      <div
-                        key={`w${r.n}`}
-                        className={`tl-seg wait ${lvl === "very_slow" ? "very" : lvl}`}
-                        style={b}
-                        onPointerMove={(ev) => tip.show(ev, {
-                          title: `Reply #${r.n} · ${fmtSec(r.e2e, 2)}${lvl === "ok" ? "" : lvl === "slow" ? " · Slow" : " · Very slow"}`,
-                          rows: STAGES.map((s) => ({ label: s.short, value: fmtSec(r[s.key], 2), color: s.color })),
-                          note: r.tools.length ? `Tool: ${r.tools.map(toolLabel).join(", ")}` : undefined,
-                        })}
-                        onPointerLeave={tip.hide}
-                      >
-                        {w > 34 && lvl !== "ok" && <span>{fmtSec(r.e2e)}</span>}
-                      </div>
+                      <Fragment key={`w${r.n}`}>
+                        <div
+                          className={`tl-seg wait ${cls}`}
+                          style={b}
+                          onPointerMove={(ev) => tip.show(ev, {
+                            title: `Reply #${r.n} · ${fmtSec(r.e2e, 2)}${lvl === "ok" ? "" : lvl === "slow" ? " · Slow" : " · Very slow"}`,
+                            rows: STAGES.map((s) => ({ label: s.short, value: fmtSec(r[s.key], 2), color: s.color })),
+                            note: r.tools.length ? `Tool: ${r.tools.map(toolLabel).join(", ")}` : undefined,
+                          })}
+                          onPointerLeave={tip.hide}
+                        >
+                          {label && inside && <span>{label}</span>}
+                        </div>
+                        {label && !inside && waitLabels.has(r.n) && (
+                          <span className={`tl-wl ${cls}`} style={{ left: b.left + b.width + 4 }}>{label}</span>
+                        )}
+                      </Fragment>
                     );
                   })}
                 </div>
 
                 {/* Events */}
                 <div className="tl-lane tl-ev">
-                  {placedMarkers.map(({ m, px, row }, i) => (
-                    <MarkerPin key={i} m={m} px={px} row={row} rel={m.at - start} onTip={tip.show} onHide={tip.hide} />
+                  {placedMarkers.map(({ ms, px, row }) => (
+                    <MarkerPin key={`${ms[0].at}-${ms[0].kind}-${row}`} ms={ms} px={px} row={row} start={start}
+                      onTip={(ev, c) => { setGuide(px); tip.show(ev, c); }}
+                      onHide={() => { setGuide(null); tip.hide(); }} />
                   ))}
                 </div>
               </div>
             </div>
           </div>
           <div className="tl-legend tl-legend-ev">
-            {Object.entries(MARKER_GLYPH).filter(([k]) => markers.some((m) => m.kind === k)).map(([k, g]) => (
-              <span key={k}><b className={`tl-glyph ${k}`}>{g}</b>{MARKER_NAME[k]}</span>
+            {MARKER_KINDS.filter((k) => markers.some((m) => m.kind === k)).map((k) => (
+              <span key={k}><i className={`tl-badge k-${k}`}><Icon name={k} size={10} /></i>{MARKER_NAME[k]}</span>
             ))}
           </div>
         </div>
@@ -329,19 +384,32 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
   );
 }
 
-function MarkerPin({ m, px, row, rel, onTip, onHide }: { m: Marker; px: number; row: number; rel: number; onTip: ReturnType<typeof useChartTip>["show"]; onHide: () => void }) {
+const SEVERITY = ["flag", "interruption", "vision", "tool", "close", "room"];
+
+function MarkerPin({ ms, px, row, start, onTip, onHide }: { ms: Marker[]; px: number; row: number; start: number; onTip: ReturnType<typeof useChartTip>["show"]; onHide: () => void }) {
+  // A group shows its most important kind; the tooltip lists everything in it.
+  const lead = [...ms].sort((a, b) => SEVERITY.indexOf(a.kind) - SEVERITY.indexOf(b.kind))[0];
+  const at = fmtClock(ms[0].at - start);
+  const content = ms.length === 1
+    ? { title: `${MARKER_NAME[lead.kind] ?? lead.kind} · ${at}`, rows: [{ label: lead.label, value: "" }], note: lead.detail }
+    : {
+        title: `${ms.length} events · ${at}–${fmtClock(ms[ms.length - 1].at - start)}`,
+        rows: ms.slice(0, 8).map((m) => ({ label: `${MARKER_NAME[m.kind] ?? m.kind}: ${m.label}`, value: fmtClock(m.at - start) })),
+        note: ms.length > 8 ? `+${ms.length - 8} more · drag to zoom in` : "Drag across to zoom in",
+      };
   return (
     <button
       type="button"
-      className={`tl-pin ${m.kind}`}
-      style={{ left: px, top: 4 + row * 15 }}
-      aria-label={`${m.label} at ${fmtClock(rel)}`}
-      onPointerMove={(ev) => onTip(ev, { title: `${MARKER_NAME[m.kind] ?? m.kind} · ${fmtClock(rel)}`, rows: [{ label: m.label, value: "" }], note: m.detail })}
+      className={`tl-pin k-${lead.kind}`}
+      style={{ left: px, top: 6 + row * 26 }}
+      aria-label={ms.length === 1 ? `${lead.label} at ${at}` : `${ms.length} events at ${at}`}
+      onPointerMove={(ev) => onTip(ev, content)}
       onPointerLeave={onHide}
-      onFocus={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); onTip({ clientX: r.right, clientY: r.bottom }, { title: `${MARKER_NAME[m.kind] ?? m.kind} · ${fmtClock(rel)}`, rows: [{ label: m.label, value: "" }], note: m.detail }); }}
+      onFocus={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); onTip({ clientX: r.right, clientY: r.bottom }, content); }}
       onBlur={onHide}
     >
-      {MARKER_GLYPH[m.kind] ?? "•"}
+      <Icon name={lead.kind} />
+      {ms.length > 1 && <b className="tl-pin-n">{ms.length}</b>}
     </button>
   );
 }
