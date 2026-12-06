@@ -59,7 +59,7 @@ function Trend({ daily }: { daily: ResponseTimeStats["daily"] }) {
           {ticksX.map((k) => (
             <text key={k} x={x(k)} y={H - 4} textAnchor={daily.length <= 1 ? "middle" : k === 0 ? "start" : k === daily.length - 1 ? "end" : "middle"} className="pf-ax">{fmtDay(daily[k].d)}</text>
           ))}
-          <line x1={m.l} x2={m.l + iw} y1={y(1)} y2={y(1)} stroke="var(--rt-good)" strokeWidth={1.5} strokeDasharray="3 4" />
+          <line x1={m.l} x2={m.l + iw} y1={y(1)} y2={y(1)} stroke="var(--success)" strokeWidth={1.5} strokeDasharray="3 4" />
           <text x={m.l + iw + 8} y={y(1) + 4} className="pf-end pf-target">1s goal</text>
           {daily.length > 1 && (
             <>
