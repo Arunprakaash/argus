@@ -11,12 +11,8 @@ export default async function NewOrgPage() {
   if (!access.orgs.length && !first) return <NoAccess email={viewer.email} />;
 
   return (
-    <main className="auth-card" style={{ maxWidth: 440 }}>
+    <main className="auth-card">
       <h1>{first ? "Set up Argus" : "New organization"}</h1>
-      <p>
-        An organization holds your team and its workspaces. Each workspace monitors one agent or environment.
-        {first && " Existing interview data will appear in the first workspace."}
-      </p>
       <NewOrgForm />
     </main>
   );

@@ -63,7 +63,7 @@ export function workspaceNav(base: string, orgSettings: string): Nav {
       { href: `${base}/mcp`, label: "MCP", icon: "mcp" },
       { href: `${base}/functions`, label: "Functions", icon: "functions" },
     ],
-    footer: [{ href: orgSettings, label: "Organization settings", icon: "settings" }],
+    footer: [{ href: orgSettings, label: "Settings", icon: "settings" }],
   };
 }
 

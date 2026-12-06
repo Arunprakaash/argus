@@ -74,9 +74,9 @@ export function effectiveWorkspaceRole(orgRole: OrgRole, granted: WorkspaceRole 
 
 // ── Display ─────────────────────────────────────────────────────────────────
 export const ROLE_INFO: Record<OrgRole | WorkspaceRole, { title: string; info: string }> = {
-  owner: { title: "Owner", info: "Everything, including owners and deleting the organization" },
-  admin: { title: "Admin", info: "Manages people and settings" },
-  member: { title: "Member", info: "Sees only the workspaces they're added to" },
+  owner: { title: "Owner", info: "Full control, including deleting the organization" },
+  admin: { title: "Admin", info: "Manages people, workspaces and settings" },
+  member: { title: "Member", info: "Only the workspaces they're added to" },
   reviewer: { title: "Reviewer", info: "Reads sessions and writes notes" },
   viewer: { title: "Viewer", info: "Read-only" },
 };

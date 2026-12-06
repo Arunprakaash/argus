@@ -72,7 +72,7 @@ export default async function McpPage({ params }: { params: Promise<{ org: strin
           <CopyButton value={serverUrl} label="Copy URL" />
         </div>
         <div className="mcp-access">
-          <span className="mcp-access-l">You in {ws.name} · {ROLE_INFO[ws.role].title}</span>
+          <span className="mcp-access-l">{ROLE_INFO[ws.role].title}</span>
           {MCP_PERMISSIONS.map((p) => {
             const on = permissions.includes(p);
             return (
@@ -82,7 +82,7 @@ export default async function McpPage({ params }: { params: Promise<{ org: strin
             );
           })}
           {otherWorkspaces > 0 && (
-            <span className="mcp-access-warn">One connection covers all {otherWorkspaces + 1} of your workspaces; tools take a workspace when it matters.</span>
+            <span className="mcp-access-warn">Covers all {otherWorkspaces + 1} of your workspaces</span>
           )}
         </div>
       </div>

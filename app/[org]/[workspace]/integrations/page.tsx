@@ -21,7 +21,7 @@ export default async function IntegrationsPage({ params }: { params: Promise<{ o
       <div className="content">
         <h1 className="page">Integrations</h1>
         <p className="sub">Where alerts go, and what Argus connects to.</p>
-        <div className="empty">Integrations are managed by the admins of {ws.name}.</div>
+        <div className="empty">Only workspace admins can manage integrations.</div>
       </div>
     );
   }

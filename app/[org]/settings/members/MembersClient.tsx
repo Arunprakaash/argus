@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Avatar from "@/components/Avatar";
 import Sheet from "@/components/Sheet";
-import { CopyIcon, MailIcon, PlusIcon } from "@/components/icons";
-import { displayName, initials } from "@/lib/people";
+import { CopyIcon, GridIcon, MailIcon, PlusIcon, RefreshIcon, TrashIcon, XIcon } from "@/components/icons";
+import { displayName } from "@/lib/people";
 import { ORG_ROLES, ROLE_INFO, WORKSPACE_ROLES, WORKSPACE_ROLE_INFO, type OrgRole, type WorkspaceRole } from "@/lib/permissions";
 import type { OrgMember, PendingInvitation } from "@/lib/org-admin";
 import {
@@ -13,9 +14,24 @@ import {
 } from "../actions";
 
 type Ws = { id: string; name: string };
-type Msg = { err: boolean; text: string } | null;
+type Grants = Record<string, WorkspaceRole>;
+type Result = { ok: true } | { ok: false; error: string };
 
 const seesEverything = (role: OrgRole) => role === "owner" || role === "admin";
+
+/** "Sia · Reviewer", "3 workspaces", "No workspaces". */
+function accessLabel(grants: Grants, workspaces: Ws[]): string {
+  const ids = Object.keys(grants);
+  if (!ids.length) return "No workspaces";
+  if (ids.length > 1) return `${ids.length} workspaces`;
+  const ws = workspaces.find((w) => w.id === ids[0]);
+  return `${ws?.name ?? "1 workspace"} · ${WORKSPACE_ROLE_INFO[grants[ids[0]]].title}`;
+}
+
+function expiresLabel(iso: string): string {
+  const days = Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000);
+  return days <= 0 ? "Expired" : days === 1 ? "Expires tomorrow" : `Expires in ${days} days`;
+}
 
 export default function MembersClient({
   orgId, viewerId, canMembers, canOwners, members, invitations, workspaces,
@@ -30,14 +46,14 @@ export default function MembersClient({
 }) {
   const router = useRouter();
   const [inviting, setInviting] = useState(false);
-  const [msg, setMsg] = useState<Msg>(null);
+  const [editing, setEditing] = useState<OrgMember | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [link, setLink] = useState<{ email: string; url: string; sent: boolean } | null>(null);
 
-  async function run(p: Promise<{ ok: true } | { ok: false; error: string }>, done?: string) {
-    setMsg(null);
+  async function run(p: Promise<Result>) {
+    setError(null);
     const r = await p;
-    if (!r.ok) return setMsg({ err: true, text: r.error });
-    if (done) setMsg({ err: false, text: done });
+    if (!r.ok) return setError(r.error);
     router.refresh();
   }
 
@@ -45,99 +61,84 @@ export default function MembersClient({
 
   return (
     <>
-      {msg && <p className={`set-msg${msg.err ? " err" : ""}`} style={{ margin: "0 0 12px" }}>{msg.text}</p>}
+      <div className="set-head">
+        <h1 className="page">Members</h1>
+        {canMembers && <button type="button" className="btn btn-primary" onClick={() => setInviting(true)}><PlusIcon size={14} /> Invite</button>}
+      </div>
+      {error && <p className="set-msg err" style={{ margin: "0 0 12px" }}>{error}</p>}
 
       <section className="set-sec">
-        <div className="ig-sec-h">
-          <h2>{members.length} {members.length === 1 ? "person" : "people"}</h2>
-          {canMembers && (
-            <button type="button" className="btn btn-primary" onClick={() => setInviting(true)}><PlusIcon size={14} /> Invite people</button>
-          )}
-        </div>
-        <div className="card">
+        <div className="set-list">
           {members.map((m) => {
             const you = m.id === viewerId;
-            const ownerLocked = m.role === "owner" && !canOwners;
+            const locked = !canMembers || (m.role === "owner" && !canOwners);
             return (
               <div key={m.id} className="set-row">
                 <div className="set-who">
-                  <span className="set-av" aria-hidden>{m.avatarUrl ? <img src={m.avatarUrl} alt="" /> : initials(m)}</span>
+                  <Avatar name={m.name} email={m.email} url={m.avatarUrl} />
                   <span>
-                    <b>{displayName(m)}{you && <span className="muted" style={{ fontWeight: 400 }}> · you</span>}</b>
+                    <b>{displayName(m)}{you && <span className="set-you"> · you</span>}</b>
                     <small>{m.email}</small>
                   </span>
                 </div>
                 <div className="set-ctl">
-                  {canMembers && !ownerLocked ? (
-                    <select className="set-sel" aria-label={`Role of ${displayName(m)}`} value={m.role}
-                      onChange={(e) => run(setOrgRole(orgId, m.id, e.target.value))}>
+                  {seesEverything(m.role) ? (
+                    <span className="set-chip static"><GridIcon size={12} /> All workspaces</span>
+                  ) : (
+                    <button type="button" className={`set-chip${canMembers ? "" : " static"}`} disabled={!canMembers} onClick={() => setEditing(m)}>
+                      <GridIcon size={12} /> {accessLabel(m.grants, workspaces)}
+                    </button>
+                  )}
+                  {locked ? (
+                    <span className="set-meta" style={{ minWidth: 84, textAlign: "right" }}>{ROLE_INFO[m.role].title}</span>
+                  ) : (
+                    <select className="set-sel" aria-label={`Role of ${displayName(m)}`} value={m.role} onChange={(e) => run(setOrgRole(orgId, m.id, e.target.value))}>
                       {roleOptions(m.role).map((r) => <option key={r} value={r}>{ROLE_INFO[r].title}</option>)}
                     </select>
-                  ) : (
-                    <span className="badge">{ROLE_INFO[m.role].title}</span>
                   )}
-                  {canMembers && !you && !ownerLocked && (
-                    <button type="button" className="btn btn-danger" onClick={() => {
-                      if (window.confirm(`Remove ${displayName(m)} from the organization?`)) run(removeMember(orgId, m.id), `${displayName(m)} removed.`);
-                    }}>Remove</button>
+                  {canMembers && (
+                    <button type="button" className="icon-act danger" title="Remove" aria-label={`Remove ${displayName(m)}`}
+                      style={{ visibility: you || locked ? "hidden" : undefined }}
+                      onClick={() => { if (window.confirm(`Remove ${displayName(m)}?`)) run(removeMember(orgId, m.id)); }}>
+                      <TrashIcon size={14} />
+                    </button>
                   )}
                 </div>
-                {workspaces.length > 0 && (
-                  <div style={{ gridColumn: "1 / -1" }}>
-                    {seesEverything(m.role) ? (
-                      <span className="field-hint">All workspaces, as admin</span>
-                    ) : (
-                      <WorkspaceGrants
-                        workspaces={workspaces}
-                        grants={m.grants}
-                        editable={canMembers}
-                        onChange={(wsId, role) => run(setWorkspaceRole(orgId, m.id, wsId, role))}
-                      />
-                    )}
-                  </div>
-                )}
               </div>
             );
           })}
         </div>
       </section>
 
-      {canMembers && (
+      {canMembers && invitations.length > 0 && (
         <section className="set-sec">
-          <div className="ig-sec-h"><h2>Pending invitations</h2></div>
+          <h2 className="set-sec-h">Invitations</h2>
           {link && (
-            <div className="card" style={{ marginBottom: 12 }}>
-              <div className="card-b field-group">
-                <span className="field-hint">{link.sent ? `Emailed a new link to ${link.email}.` : `Email isn't set up (RESEND_API_KEY). Send ${link.email} this link:`}</span>
-                <CopyLink url={link.url} />
-              </div>
+            <div style={{ marginBottom: 10 }}>
+              <CopyLink url={link.url} note={link.sent ? `Sent to ${link.email}` : null} />
             </div>
           )}
-          <div className="card">
-            {invitations.length === 0 && <div className="set-empty">No open invitations.</div>}
+          <div className="set-list">
             {invitations.map((i) => (
               <div key={i.id} className="set-row">
                 <div className="set-who">
-                  <span className="set-av" aria-hidden><MailIcon size={14} /></span>
+                  <span className="av"><MailIcon size={13} /></span>
                   <span>
-                    <b>{i.email}</b>
-                    <small>
-                      {ROLE_INFO[i.role].title}
-                      {i.role === "member" && ` · ${Object.keys(i.grants).length} workspace${Object.keys(i.grants).length === 1 ? "" : "s"}`}
-                      {i.invitedBy && ` · invited by ${i.invitedBy}`}
-                      {" · "}{i.expired ? "expired" : `expires ${new Date(i.expiresAt).toLocaleDateString()}`}
-                    </small>
+                    <b style={{ fontWeight: 500 }}>{i.email}</b>
+                    <small>{ROLE_INFO[i.role].title} · {expiresLabel(i.expiresAt)}</small>
                   </span>
                 </div>
                 <div className="set-ctl">
-                  <button type="button" className="btn" onClick={async () => {
-                    setMsg(null);
+                  <button type="button" className="icon-act" title={i.expired ? "Renew" : "Resend"} aria-label={`Resend to ${i.email}`} onClick={async () => {
+                    setError(null);
                     const r = await resendInvitation(orgId, i.id);
-                    if (!r.ok) return setMsg({ err: true, text: r.error });
+                    if (!r.ok) return setError(r.error);
                     setLink({ email: i.email, url: r.link, sent: r.sent });
                     router.refresh();
-                  }}>{i.expired ? "Renew" : "Resend"}</button>
-                  <button type="button" className="btn btn-danger" onClick={() => run(revokeInvitation(orgId, i.id), `Invitation for ${i.email} revoked.`)}>Revoke</button>
+                  }}><RefreshIcon size={14} /></button>
+                  <button type="button" className="icon-act danger" title="Revoke" aria-label={`Revoke ${i.email}`} onClick={() => run(revokeInvitation(orgId, i.id))}>
+                    <XIcon size={14} />
+                  </button>
                 </div>
               </div>
             ))}
@@ -145,74 +146,83 @@ export default function MembersClient({
         </section>
       )}
 
-      {inviting && (
-        <InviteSheet
-          orgId={orgId}
-          canOwners={canOwners}
+      {editing && (
+        <AccessSheet
+          member={editing}
           workspaces={workspaces}
-          onClose={() => { setInviting(false); router.refresh(); }}
+          onClose={() => setEditing(null)}
+          onChange={(wsId, role) => run(setWorkspaceRole(orgId, editing.id, wsId, role)).then(() =>
+            setEditing((m) => {
+              if (!m) return m;
+              const grants = { ...m.grants };
+              if (role) grants[wsId] = role; else delete grants[wsId];
+              return { ...m, grants };
+            }),
+          )}
         />
+      )}
+      {inviting && (
+        <InviteSheet orgId={orgId} canOwners={canOwners} workspaces={workspaces} onClose={() => { setInviting(false); router.refresh(); }} />
       )}
     </>
   );
 }
 
-function WorkspaceGrants({ workspaces, grants, editable, onChange }: {
-  workspaces: Ws[];
-  grants: Record<string, WorkspaceRole>;
-  editable: boolean;
-  onChange: (workspaceId: string, role: WorkspaceRole | null) => void;
-}) {
+function GrantList({ workspaces, grants, onChange }: { workspaces: Ws[]; grants: Grants; onChange: (workspaceId: string, role: WorkspaceRole | null) => void }) {
   return (
     <div className="set-grants">
       {workspaces.map((w) => (
-        <WorkspaceRoleRow key={w.id} name={w.name} role={grants[w.id] ?? null} editable={editable} onChange={(r) => onChange(w.id, r)} />
+        <div key={w.id} className="set-grant">
+          <span className={grants[w.id] ? "" : "muted"}>{w.name}</span>
+          <select className="set-sel" aria-label={`Access to ${w.name}`} value={grants[w.id] ?? ""}
+            onChange={(e) => onChange(w.id, (e.target.value || null) as WorkspaceRole | null)}>
+            <option value="">No access</option>
+            {WORKSPACE_ROLES.map((r) => <option key={r} value={r}>{WORKSPACE_ROLE_INFO[r].title}</option>)}
+          </select>
+        </div>
       ))}
     </div>
   );
 }
 
-function WorkspaceRoleRow({ name, role, editable, onChange }: { name: string; role: WorkspaceRole | null; editable: boolean; onChange: (r: WorkspaceRole | null) => void }) {
+function AccessSheet({ member, workspaces, onClose, onChange }: { member: OrgMember; workspaces: Ws[]; onClose: () => void; onChange: (wsId: string, role: WorkspaceRole | null) => void }) {
   return (
-    <>
-      <span className={role ? "" : "muted"}>{name}</span>
-      {editable ? (
-        <select className="set-sel" aria-label={`Access to ${name}`} value={role ?? ""} onChange={(e) => onChange((e.target.value || null) as WorkspaceRole | null)}>
-          <option value="">No access</option>
-          {WORKSPACE_ROLES.map((r) => <option key={r} value={r}>{WORKSPACE_ROLE_INFO[r].title}</option>)}
-        </select>
-      ) : (
-        <span className="muted">{role ? WORKSPACE_ROLE_INFO[role].title : "No access"}</span>
-      )}
-    </>
+    <Sheet open onClose={onClose} title={displayName(member)} icon={<GridIcon size={18} />}
+      footer={<><span className="grow" /><button type="button" className="btn btn-primary" onClick={onClose}>Done</button></>}>
+      <div className="field-group">
+        <span className="field-label">Workspace access</span>
+        <GrantList workspaces={workspaces} grants={member.grants} onChange={onChange} />
+      </div>
+    </Sheet>
   );
 }
 
-function CopyLink({ url }: { url: string }) {
+function CopyLink({ url, note }: { url: string; note?: string | null }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="ig-key">
-      <code>{url}</code>
-      <button type="button" className="btn" onClick={async () => { await navigator.clipboard.writeText(url); setCopied(true); }}>
-        <CopyIcon size={14} /> {copied ? "Copied" : "Copy"}
-      </button>
+    <div className="field-group">
+      <div className="ig-key">
+        <code>{url}</code>
+        <button type="button" className="btn" onClick={async () => { await navigator.clipboard.writeText(url); setCopied(true); }}>
+          <CopyIcon size={14} /> {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      {note && <span className="field-hint">{note}</span>}
     </div>
   );
 }
 
 const OUTCOME: Record<InviteOutcome["status"], string> = {
-  sent: "Invitation emailed",
-  link: "Email isn't set up: send this link",
+  sent: "Sent",
+  link: "Copy the link and send it",
   member: "Already a member",
-  invalid: "Not a valid email address",
+  invalid: "Not a valid email",
 };
 
 function InviteSheet({ orgId, canOwners, workspaces, onClose }: { orgId: string; canOwners: boolean; workspaces: Ws[]; onClose: () => void }) {
   const [emails, setEmails] = useState("");
   const [role, setRole] = useState<OrgRole>("member");
-  const [grants, setGrants] = useState<Record<string, WorkspaceRole>>(() =>
-    workspaces.length === 1 ? { [workspaces[0].id]: "reviewer" } : {},
-  );
+  const [grants, setGrants] = useState<Grants>(() => (workspaces.length === 1 ? { [workspaces[0].id]: "reviewer" } : {}));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<InviteOutcome[] | null>(null);
@@ -220,23 +230,19 @@ function InviteSheet({ orgId, canOwners, workspaces, onClose }: { orgId: string;
   async function send() {
     setBusy(true);
     setError(null);
-    const r = await inviteMembers(orgId, {
-      emails,
-      role,
-      grants: Object.entries(grants).map(([workspaceId, role]) => ({ workspaceId, role })),
-    });
+    const r = await inviteMembers(orgId, { emails, role, grants: Object.entries(grants).map(([workspaceId, role]) => ({ workspaceId, role })) });
     setBusy(false);
     if (!r.ok) return setError(r.error);
     setResults(r.results);
   }
 
-  const roles = ORG_ROLES.filter((r) => canOwners || r !== "owner").slice().reverse();
+  const roles = [...ORG_ROLES].reverse().filter((r) => canOwners || r !== "owner");
 
   return (
     <Sheet
       open
       onClose={onClose}
-      title="Invite people"
+      title="Invite"
       icon={<MailIcon size={18} />}
       footer={
         <>
@@ -247,53 +253,49 @@ function InviteSheet({ orgId, canOwners, workspaces, onClose }: { orgId: string;
           ) : (
             <>
               <button type="button" className="btn" onClick={onClose}>Cancel</button>
-              <button type="button" className="btn btn-primary" onClick={send} disabled={busy || !emails.trim()}>{busy ? "Inviting…" : "Send invitations"}</button>
+              <button type="button" className="btn btn-primary" onClick={send} disabled={busy || !emails.trim()}>{busy ? "Sending…" : "Send"}</button>
             </>
           )}
         </>
       }
     >
       {results ? (
-        <div className="field-group" style={{ gap: 14 }}>
+        <div className="field-group" style={{ gap: 16 }}>
           {results.map((r) => (
             <div key={r.email} className="field-group">
-              <b style={{ fontSize: 13 }}>{r.email}</b>
-              <span className="field-hint">{OUTCOME[r.status]}</span>
+              <div className="row" style={{ justifyContent: "space-between" }}>
+                <b style={{ fontSize: 13 }}>{r.email}</b>
+                <span className="set-meta">{OUTCOME[r.status]}</span>
+              </div>
               {r.status === "link" && r.link && <CopyLink url={r.link} />}
             </div>
           ))}
         </div>
       ) : (
-        <div className="field-group" style={{ gap: 18 }}>
+        <div className="field-group" style={{ gap: 20 }}>
           <label className="field-group">
-            <span className="field-label">Email addresses</span>
-            <textarea className="inp" rows={3} placeholder="name@company.com, another@company.com" value={emails} onChange={(e) => setEmails(e.target.value)} />
-            <span className="field-hint">Only these addresses can use the invitation. Links expire after a week.</span>
+            <span className="field-label">Emails</span>
+            <textarea className="inp" rows={3} autoFocus placeholder="name@company.com" value={emails} onChange={(e) => setEmails(e.target.value)} />
           </label>
           <div className="field-group">
             <span className="field-label">Role</span>
-            <div>
+            <div className="seg seg-text" role="radiogroup" aria-label="Role">
               {roles.map((r) => (
-                <label key={r} className="ig-radio">
-                  <input type="radio" name="role" checked={role === r} onChange={() => setRole(r)} />
-                  <span><b>{ROLE_INFO[r].title}</b><span className="muted">{ROLE_INFO[r].info}</span></span>
-                </label>
+                <button key={r} type="button" role="radio" aria-checked={role === r} className={role === r ? "on" : ""} onClick={() => setRole(r)}>
+                  {ROLE_INFO[r].title}
+                </button>
               ))}
             </div>
+            <span className="field-hint">{ROLE_INFO[role].info}</span>
           </div>
           {role === "member" && workspaces.length > 0 && (
             <div className="field-group">
               <span className="field-label">Workspaces</span>
-              <WorkspaceGrants
-                workspaces={workspaces}
-                grants={grants}
-                editable
-                onChange={(id, r) => setGrants((g) => {
-                  const next = { ...g };
-                  if (r) next[id] = r; else delete next[id];
-                  return next;
-                })}
-              />
+              <GrantList workspaces={workspaces} grants={grants} onChange={(id, r) => setGrants((g) => {
+                const next = { ...g };
+                if (r) next[id] = r; else delete next[id];
+                return next;
+              })} />
             </div>
           )}
         </div>

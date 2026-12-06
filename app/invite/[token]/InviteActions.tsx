@@ -48,15 +48,15 @@ export default function InviteActions({ token, email, signedIn }: { token: strin
   return (
     <>
       <button type="button" className="btn" onClick={google}>Continue with Google</button>
-      <div style={{ textAlign: "center", color: "var(--muted-2)", fontSize: 13 }}>or create a password</div>
+      <div className="auth-or">or</div>
       <form className="set-form" onSubmit={(e) => { e.preventDefault(); done(signUpWithInvite(token, { name, password })); }}>
         <input className="inp" value={email} disabled aria-label="Email" />
         <input className="inp" placeholder="Your name" autoComplete="name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-        <input className="inp" type="password" required minLength={8} placeholder="Password (8+ characters)" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-        <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Creating account…" : "Create account and join"}</button>
+        <input className="inp" type="password" required minLength={8} placeholder="Password, 8+ characters" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Joining…" : "Join"}</button>
       </form>
       {error && <span className="set-msg err">{error}</span>}
-      <p style={{ fontSize: 13 }}>Already have an account? <a href={`/login?next=${encodeURIComponent(here)}`} style={{ textDecoration: "underline" }}>Sign in</a></p>
+      <p style={{ fontSize: 13 }}>Have an account? <a href={`/login?next=${encodeURIComponent(here)}`} style={{ textDecoration: "underline" }}>Sign in</a></p>
     </>
   );
 }
