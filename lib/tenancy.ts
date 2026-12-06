@@ -72,45 +72,40 @@ export const getViewer = cache(async (): Promise<Viewer | null> => {
 
 /** Orgs and workspaces a user can reach, with their effective roles. */
 export const getAccess = cache(async (userId: string): Promise<Access> => {
+  // One round trip: memberships with their orgs' workspaces, and this user's
+  // workspace grants, in parallel.
   const sb = db();
-  const { data: memberships, error } = await sb
-    .from("org_members")
-    .select("role, organizations!inner(id, slug, name)")
-    .eq("user_id", userId);
-  if (error) throw new Error(`getAccess: ${error.message}`);
-
-  const orgs: OrgAccess[] = (memberships ?? []).flatMap((m) => {
-    const o = m.organizations as unknown as { id: string; slug: string; name: string };
-    if (!isOrgRole(m.role)) return [];
-    return [{ id: o.id, slug: o.slug, name: o.name, role: m.role, permissions: ORG_ROLE_PERMISSIONS[m.role] }];
-  });
-  orgs.sort((a, b) => a.name.localeCompare(b.name));
-  if (!orgs.length) return { orgs, workspaces: [] };
-
-  const [wsRes, grantRes] = await Promise.all([
-    sb.from("workspaces").select("id, org_id, slug, name").in("org_id", orgs.map((o) => o.id)),
+  const [memberRes, grantRes] = await Promise.all([
+    sb.from("org_members").select("role, organizations!inner(id, slug, name, workspaces(id, slug, name))").eq("user_id", userId),
     sb.from("workspace_members").select("workspace_id, role").eq("user_id", userId),
   ]);
-  if (wsRes.error) throw new Error(`getAccess workspaces: ${wsRes.error.message}`);
+  if (memberRes.error) throw new Error(`getAccess: ${memberRes.error.message}`);
   if (grantRes.error) throw new Error(`getAccess grants: ${grantRes.error.message}`);
+
+  type OrgRow = { id: string; slug: string; name: string; workspaces: { id: string; slug: string; name: string }[] };
+  const memberships = (memberRes.data ?? []).flatMap((m) =>
+    isOrgRole(m.role) ? [{ role: m.role, org: m.organizations as unknown as OrgRow }] : []);
+
+  const orgs: OrgAccess[] = memberships.map(({ role, org: o }) => ({ id: o.id, slug: o.slug, name: o.name, role, permissions: ORG_ROLE_PERMISSIONS[role] }));
+  orgs.sort((a, b) => a.name.localeCompare(b.name));
 
   const granted = new Map((grantRes.data ?? []).map((g) => [g.workspace_id as string, g.role as string]));
   const orgById = new Map(orgs.map((o) => [o.id, o]));
-  const workspaces: WorkspaceAccess[] = (wsRes.data ?? []).flatMap((w) => {
-    const org = orgById.get(w.org_id as string)!;
-    const grant = granted.get(w.id as string);
+  const workspaces: WorkspaceAccess[] = memberships.flatMap(({ org: o }) => o.workspaces.flatMap((w) => {
+    const org = orgById.get(o.id)!;
+    const grant = granted.get(w.id);
     const role = effectiveWorkspaceRole(org.role, isWorkspaceRole(grant) ? grant : null);
     if (!role) return [];
     return [{
       id: w.id as WorkspaceId,
-      slug: w.slug as string,
-      name: w.name as string,
+      slug: w.slug,
+      name: w.name,
       org,
       role,
       permissions: permissionsForWorkspaceRole(role),
-      path: workspacePath(org.slug, w.slug as string),
+      path: workspacePath(org.slug, w.slug),
     }];
-  });
+  }));
   workspaces.sort((a, b) => a.org.name.localeCompare(b.org.name) || a.name.localeCompare(b.name));
   return { orgs, workspaces };
 });

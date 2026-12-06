@@ -5,7 +5,6 @@ import { db } from "@/lib/db";
 import { fmtAgo } from "@/lib/format";
 import { clientGuides } from "@/lib/mcp/clients";
 import { mcpConfig } from "@/lib/mcp/config";
-import { authServerMetadata } from "@/lib/mcp/http";
 import { MCP_PERMISSIONS, PERMISSION_INFO, PERMISSION_TITLE, ROLE_INFO, type Permission } from "@/lib/permissions";
 import { requireWorkspace } from "@/lib/tenancy";
 import { TOOLS } from "@/lib/mcp/tools";
@@ -47,10 +46,9 @@ export default async function McpPage({ params }: { params: Promise<{ org: strin
   const { viewer, ws, access } = await requireWorkspace(org, workspace);
   const supabase = await supabaseServer();
 
-  const [grantsRes, activity, asMeta] = await Promise.all([
+  const [grantsRes, activity] = await Promise.all([
     supabase.auth.oauth.listGrants(),
     activityByClient(viewer.id),
-    authServerMetadata().catch(() => null),
   ]);
   // What an AI app can do here is what you can do here (MCP-capable permissions only).
   const permissions = ws.permissions.filter((p) => MCP_PERMISSIONS.includes(p));
@@ -60,10 +58,7 @@ export default async function McpPage({ params }: { params: Promise<{ org: strin
 
   return (
     <div className="content">
-      <div className="mcp-top">
-        <h1 className="page" style={{ marginBottom: 0 }}>MCP</h1>
-        <span className={`badge dot ${asMeta ? "green" : "amber"}`}>{asMeta ? "Sign-in ready" : "Sign-in unavailable"}</span>
-      </div>
+      <h1 className="page" style={{ marginBottom: 0 }}>MCP</h1>
       <p className="sub">Use {mcpConfig.title} from Claude, Cursor and other AI tools.</p>
 
       <div className="card mcp-hero">
