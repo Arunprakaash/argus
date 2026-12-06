@@ -173,27 +173,21 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
   const pct = (v: number) => `${Math.round((v / duration) * 100)}%`;
   const span = (from: number, to: number) => `${fmtClock(from - start)}–${fmtClock(to - start)} · ${fmtSec(to - from)}`;
 
-  // Place event badges on two rows; anything still too close joins the nearest
-  // badge as a group (shown with a count), so badges never overlap.
-  const placedMarkers = useMemo(() => {
+  // Badges sit on one row per lane; any badge too close to the previous one
+  // joins it as a group (shown with a count), so lanes keep a fixed height.
+  const place = (list: Marker[]) => {
     const GAP = 25;
-    const groups: { ms: Marker[]; px: number; row: number }[] = [];
-    const last: (typeof groups[number] | undefined)[] = [undefined, undefined];
-    for (const m of markers.filter((m) => m.at >= vFrom && m.at <= vTo).sort((a, b) => a.at - b.at)) {
+    const groups: { ms: Marker[]; px: number }[] = [];
+    for (const m of list.filter((m) => m.at >= vFrom && m.at <= vTo).sort((a, b) => a.at - b.at)) {
       const px = Math.min(width - 12, Math.max(12, (m.at - vFrom) * pxPerSec));
-      const row = last.findIndex((g) => !g || px - g.px >= GAP);
-      if (row !== -1) {
-        const g = { ms: [m], px, row };
-        groups.push(g);
-        last[row] = g;
-      } else {
-        // join whichever row's latest badge is closest
-        const g = (px - last[0]!.px <= px - last[1]!.px ? last[0] : last[1])!;
-        g.ms.push(m);
-      }
+      const prev = groups[groups.length - 1];
+      if (prev && px - prev.px < GAP) prev.ms.push(m);
+      else groups.push({ ms: [m], px });
     }
     return groups;
-  }, [markers, vFrom, vTo, pxPerSec, width]);
+  };
+  const toolPins = useMemo(() => place(markers.filter((m) => m.kind === "tool")), [markers, vFrom, vTo, pxPerSec, width]); // eslint-disable-line react-hooks/exhaustive-deps
+  const eventPins = useMemo(() => place(markers.filter((m) => m.kind !== "tool")), [markers, vFrom, vTo, pxPerSec, width]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Slow replies print their time next to the bar only where it won't collide.
   const waitLabels = useMemo(() => {
@@ -252,7 +246,8 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
               <div className="tl-lane-l"><i className="tl-dot" style={{ background: "var(--tl-cand)" }} />Candidate</div>
               <div className="tl-lane-l"><i className="tl-dot" style={{ background: "var(--tl-agent)" }} />Agent</div>
               <div className="tl-lane-l"><Icon name="timer" size={14} stroke={2} />Reply wait</div>
-              <div className="tl-lane-l tl-ev-l"><Icon name="pulse" size={14} stroke={2} />Events</div>
+              <div className="tl-lane-l"><Icon name="tool" size={14} stroke={2} />Tool calls</div>
+              <div className="tl-lane-l tl-last"><Icon name="pulse" size={14} stroke={2} />Events</div>
             </div>
             <div className={`tl-scroll${sel ? " dragging" : ""}`} ref={trackRef} {...dragHandlers}>
               <div className="tl-track">
@@ -333,10 +328,19 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
                   })}
                 </div>
 
-                {/* Events */}
-                <div className="tl-lane tl-ev">
-                  {placedMarkers.map(({ ms, px, row }) => (
-                    <MarkerPin key={`${ms[0].at}-${ms[0].kind}-${row}`} ms={ms} px={px} row={row} start={start}
+                {/* Tool calls */}
+                <div className="tl-lane">
+                  {toolPins.map(({ ms, px }) => (
+                    <MarkerPin key={`${ms[0].at}-${ms[0].kind}`} ms={ms} px={px} start={start}
+                      onTip={(ev, c) => { setGuide(px); tip.show(ev, c); }}
+                      onHide={() => { setGuide(null); tip.hide(); }} />
+                  ))}
+                </div>
+
+                {/* Other events */}
+                <div className="tl-lane tl-last">
+                  {eventPins.map(({ ms, px }) => (
+                    <MarkerPin key={`${ms[0].at}-${ms[0].kind}`} ms={ms} px={px} start={start}
                       onTip={(ev, c) => { setGuide(px); tip.show(ev, c); }}
                       onHide={() => { setGuide(null); tip.hide(); }} />
                   ))}
@@ -386,14 +390,14 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
 
 const SEVERITY = ["flag", "interruption", "vision", "tool", "close", "room"];
 
-function MarkerPin({ ms, px, row, start, onTip, onHide }: { ms: Marker[]; px: number; row: number; start: number; onTip: ReturnType<typeof useChartTip>["show"]; onHide: () => void }) {
+function MarkerPin({ ms, px, start, onTip, onHide }: { ms: Marker[]; px: number; start: number; onTip: ReturnType<typeof useChartTip>["show"]; onHide: () => void }) {
   // A group shows its most important kind; the tooltip lists everything in it.
   const lead = [...ms].sort((a, b) => SEVERITY.indexOf(a.kind) - SEVERITY.indexOf(b.kind))[0];
   const at = fmtClock(ms[0].at - start);
   const content = ms.length === 1
     ? { title: `${MARKER_NAME[lead.kind] ?? lead.kind} · ${at}`, rows: [{ label: lead.label, value: "" }], note: lead.detail }
     : {
-        title: `${ms.length} events · ${at}–${fmtClock(ms[ms.length - 1].at - start)}`,
+        title: `${ms.length} ${ms.every((m) => m.kind === "tool") ? "tool calls" : "events"} · ${at}–${fmtClock(ms[ms.length - 1].at - start)}`,
         rows: ms.slice(0, 8).map((m) => ({ label: `${MARKER_NAME[m.kind] ?? m.kind}: ${m.label}`, value: fmtClock(m.at - start) })),
         note: ms.length > 8 ? `+${ms.length - 8} more · drag to zoom in` : "Drag across to zoom in",
       };
@@ -401,8 +405,8 @@ function MarkerPin({ ms, px, row, start, onTip, onHide }: { ms: Marker[]; px: nu
     <button
       type="button"
       className={`tl-pin k-${lead.kind}`}
-      style={{ left: px, top: 6 + row * 26 }}
-      aria-label={ms.length === 1 ? `${lead.label} at ${at}` : `${ms.length} events at ${at}`}
+      style={{ left: px, top: 8 }}
+      aria-label={ms.length === 1 ? `${lead.label} at ${at}` : `${content.title}`}
       onPointerMove={(ev) => onTip(ev, content)}
       onPointerLeave={onHide}
       onFocus={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); onTip({ clientX: r.right, clientY: r.bottom }, content); }}

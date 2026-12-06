@@ -920,7 +920,7 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--accen
 .tl-lane-l { height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 12px; font-size: 12px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--border); white-space: nowrap; }
 .tl-lane-l svg { flex-shrink: 0; display: block; }
 .tl-lane-l .tl-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
-.tl-lane-l.tl-ev-l { height: 58px; border-bottom: 0; }
+.tl-lane-l.tl-last { border-bottom: 0; }
 .tl-scroll { flex: 1; min-width: 0; overflow: hidden; cursor: crosshair; user-select: none; touch-action: pan-y; }
 .tl-track { position: relative; width: 100%; }
 .tl-axis { position: relative; height: 24px; border-bottom: 1px solid var(--border); }
@@ -930,7 +930,7 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--accen
 .tl-gridlines i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--tl-grid); }
 .tl-guide { position: absolute; top: 24px; bottom: 0; width: 0; border-left: 1px dashed var(--muted-2); pointer-events: none; z-index: 1; }
 .tl-lane { position: relative; height: 38px; border-bottom: 1px solid var(--border); }
-.tl-lane.tl-ev { height: 58px; border-bottom: 0; }
+.tl-lane.tl-last { border-bottom: 0; }
 .tl-seg { position: absolute; top: 11px; height: 16px; border-radius: 4px; cursor: inherit; }
 .tl-scroll:not(.dragging) .tl-seg:hover { outline: 2px solid var(--text); outline-offset: 1px; z-index: 2; }
 .tl-seg.cand { background: var(--tl-cand); }
