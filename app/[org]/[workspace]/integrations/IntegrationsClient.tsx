@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 import Select from "@/components/Select";
-import Sheet from "@/components/Sheet";
+import { Dialog } from "@/components/Modal";
 import Switch from "@/components/Switch";
 import { CopyIcon, KeyIcon, MailIcon, PlusIcon, SearchIcon, WebhookIcon } from "@/components/icons";
 import { fmtAgo } from "@/lib/format";
@@ -287,7 +287,7 @@ export default function IntegrationsClient({
       </section>
 
       {editing && editing in CHANNELS && (
-        <ChannelSheet
+        <ChannelDialog
           id={editing as ChannelId}
           channel={channels[editing as ChannelId]}
           onClose={() => setEditing(null)}
@@ -295,7 +295,7 @@ export default function IntegrationsClient({
         />
       )}
       {editing === "livekit" && (
-        <LiveKitSheet
+        <LiveKitDialog
           settings={livekit}
           plans={livekitPlans}
           onClose={() => setEditing(null)}
@@ -307,7 +307,7 @@ export default function IntegrationsClient({
         />
       )}
       {editing === "newKey" && (
-        <NewKeySheet onClose={() => setEditing(null)} onCreated={(row) => setApiKeys((keys) => [row, ...keys])} />
+        <NewKeyDialog onClose={() => setEditing(null)} onCreated={(row) => setApiKeys((keys) => [row, ...keys])} />
       )}
 
       {toast && <div className={`toast ${toast.type}`} role="status">{toast.msg}</div>}
@@ -335,7 +335,7 @@ function StatusLine({ status }: { status: Status }) {
   return status ? <div className={`ig-status ${status.type}`}>{status.msg}</div> : null;
 }
 
-function ChannelSheet({ id, channel, onClose, onSave }: { id: ChannelId; channel: Channel; onClose: () => void; onSave: (c: Channel) => Promise<boolean> }) {
+function ChannelDialog({ id, channel, onClose, onSave }: { id: ChannelId; channel: Channel; onClose: () => void; onSave: (c: Channel) => Promise<boolean> }) {
   const ws = useWorkspace();
   const spec = CHANNELS[id];
   const [dest, setDest] = useState(channel.dest);
@@ -360,8 +360,7 @@ function ChannelSheet({ id, channel, onClose, onSave }: { id: ChannelId; channel
   }
 
   return (
-    <Sheet
-      open
+    <Dialog
       onClose={onClose}
       title={spec.label}
       icon={spec.icon}
@@ -379,19 +378,19 @@ function ChannelSheet({ id, channel, onClose, onSave }: { id: ChannelId; channel
         <input className="inp" type={spec.inputType} value={dest} placeholder={spec.placeholder} onChange={(e) => setDest(e.target.value)} autoFocus />
         {spec.hint && <span className="field-hint">{spec.hint}</span>}
       </label>
-      <div className="sheet-row">
+      <div className="modal-row">
         <div>
-          <div className="sheet-row-t">Send alerts</div>
+          <div className="modal-row-t">Send alerts</div>
           <div className="field-hint">Choose the events in the Alerts table.</div>
         </div>
         <Switch checked={enabled} onChange={setEnabled} label="Send alerts" />
       </div>
       <StatusLine status={status} />
-    </Sheet>
+    </Dialog>
   );
 }
 
-function LiveKitSheet({ settings, plans, onClose, onSave }: {
+function LiveKitDialog({ settings, plans, onClose, onSave }: {
   settings: LiveKitSettings;
   plans: { id: string; name: string }[];
   onClose: () => void;
@@ -401,8 +400,7 @@ function LiveKitSheet({ settings, plans, onClose, onSave }: {
   const [plan, setPlan] = useState(settings.plan);
   const [saving, setSaving] = useState(false);
   return (
-    <Sheet
-      open
+    <Dialog
       onClose={onClose}
       title="LiveKit"
       icon={<LiveKitIcon size={18} />}
@@ -444,7 +442,7 @@ function LiveKitSheet({ settings, plans, onClose, onSave }: {
             : "LiveKit's price list is unavailable right now, so plans can't be listed."}
         </span>
       </div>
-    </Sheet>
+    </Dialog>
   );
 }
 
@@ -455,7 +453,7 @@ function keyPresetTitle(scopes: string[]): string {
   return preset?.title ?? scopes.join(", ");
 }
 
-function NewKeySheet({ onClose, onCreated }: { onClose: () => void; onCreated: (row: ApiKeyRow) => void }) {
+function NewKeyDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (row: ApiKeyRow) => void }) {
   const ws = useWorkspace();
   const [name, setName] = useState("");
   const [preset, setPreset] = useState<ApiKeyPreset>("read");
@@ -478,8 +476,7 @@ function NewKeySheet({ onClose, onCreated }: { onClose: () => void; onCreated: (
   }
 
   return (
-    <Sheet
-      open
+    <Dialog
       onClose={onClose}
       title="New API key"
       icon={<KeyIcon size={18} />}
@@ -537,6 +534,6 @@ function NewKeySheet({ onClose, onCreated }: { onClose: () => void; onCreated: (
         </div>
       )}
       <StatusLine status={status} />
-    </Sheet>
+    </Dialog>
   );
 }

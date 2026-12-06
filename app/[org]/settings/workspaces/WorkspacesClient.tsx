@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import Sheet from "@/components/Sheet";
+import { Dialog } from "@/components/Modal";
 import { GridIcon, PencilIcon, PlusIcon } from "@/components/icons";
 import { slugify } from "@/lib/slug";
 import type { OrgWorkspace } from "@/lib/org-admin";
@@ -45,7 +45,7 @@ export default function WorkspacesClient({ orgId, orgSlug, canManage, workspaces
         ))}
       </div>
       {editing && (
-        <WorkspaceSheet
+        <WorkspaceDialog
           orgId={orgId}
           orgSlug={orgSlug}
           ws={editing.kind === "edit" ? editing.ws : null}
@@ -57,7 +57,7 @@ export default function WorkspacesClient({ orgId, orgSlug, canManage, workspaces
   );
 }
 
-function WorkspaceSheet({ orgId, orgSlug, ws, onClose, onDone }: { orgId: string; orgSlug: string; ws: Row | null; onClose: () => void; onDone: (path?: string) => void }) {
+function WorkspaceDialog({ orgId, orgSlug, ws, onClose, onDone }: { orgId: string; orgSlug: string; ws: Row | null; onClose: () => void; onDone: (path?: string) => void }) {
   const [name, setName] = useState(ws?.name ?? "");
   const [slug, setSlug] = useState(ws?.slug ?? "");
   const [slugTouched, setSlugTouched] = useState(!!ws);
@@ -91,8 +91,7 @@ function WorkspaceSheet({ orgId, orgSlug, ws, onClose, onDone }: { orgId: string
   }
 
   return (
-    <Sheet
-      open
+    <Dialog
       onClose={onClose}
       title={ws ? ws.name : "New workspace"}
       icon={<GridIcon size={18} />}
@@ -138,6 +137,6 @@ function WorkspaceSheet({ orgId, orgSlug, ws, onClose, onDone }: { orgId: string
           </div>
         )}
       </div>
-    </Sheet>
+    </Dialog>
   );
 }
