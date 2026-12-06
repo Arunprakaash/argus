@@ -58,13 +58,15 @@ export default function AppShell({ email, tz, collapsed: initial = false, childr
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const toggleBtn = (
+  // The header button opens the peek on hover; the copy inside the peek panel
+  // only pins (the panel itself decides when the peek closes).
+  const toggleButton = (inPanel: boolean) => (
     <button
       type="button"
       className="side-toggle"
       onClick={toggle}
-      onMouseEnter={openPeek}
-      onMouseLeave={closePeek}
+      onMouseEnter={inPanel ? undefined : openPeek}
+      onMouseLeave={inPanel ? undefined : closePeek}
       aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
       aria-expanded={!collapsed}
     >
@@ -81,12 +83,12 @@ export default function AppShell({ email, tz, collapsed: initial = false, childr
       <div className="app">
         <aside
           className={`sidebar${collapsed ? (peek ? " peek" : " hidden") : ""}`}
-          onMouseEnter={peek ? openPeek : undefined}
-          onMouseLeave={peek ? closePeek : undefined}
+          onMouseEnter={collapsed ? openPeek : undefined}
+          onMouseLeave={collapsed ? closePeek : undefined}
           aria-hidden={collapsed && !peek}
         >
           <div className="side-head">
-            {peek && toggleBtn}
+            {peek && toggleButton(true)}
             {!peek && <Link href="/dashboard" className="brand-t">
               <svg width="22" height="14" viewBox="0 0 32 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
                 <polyline points="0,10 6,10 8,2 10,18 12,6 14,10 20,10" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
@@ -94,7 +96,7 @@ export default function AppShell({ email, tz, collapsed: initial = false, childr
               </svg>
               Argus
             </Link>}
-            {!collapsed && toggleBtn}
+            {!collapsed && toggleButton(true)}
           </div>
           <nav className="nav">
             <NavLink href="/dashboard" label="Sessions">
@@ -126,7 +128,7 @@ export default function AppShell({ email, tz, collapsed: initial = false, childr
         <div className="main-col">
           <header className="topbar">
             <div className="row">
-              {collapsed && <>{toggleBtn}<span className="side-div" /></>}
+              {collapsed && <>{toggleButton(false)}<span className="side-div" /></>}
               <Breadcrumbs />
             </div>
             <div className="row">
