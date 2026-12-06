@@ -55,6 +55,20 @@ export type EmailCard = {
   footer: string;
 };
 
+/** Longest readable link text before it is cut with an ellipsis. */
+const LINK_PREVIEW_MAX = 48;
+
+/** A link as short readable text: host and path, no query, cut with "…". */
+export function linkPreview(url: string): string {
+  try {
+    const u = new URL(url);
+    const text = `${u.host}${u.pathname.replace(/\/+$/, "")}`;
+    return text.length > LINK_PREVIEW_MAX ? `${text.slice(0, LINK_PREVIEW_MAX - 1)}…` : text;
+  } catch {
+    return url;
+  }
+}
+
 function title(c: EmailCard): string {
   let html = esc(c.title);
   for (const s of c.strong ?? []) html = html.replace(esc(s), `<strong style="font-weight:600;">${esc(s)}</strong>`);
@@ -108,7 +122,7 @@ export function renderEmailCard(c: EmailCard): string {
             <a href="${esc(c.cta.url)}" style="display:inline-block;padding:10px 18px;background:${C.primary};color:${C.onPrimary};border-radius:6px;font-size:14px;font-weight:600;text-decoration:none;">${esc(c.cta.label)}</a>
           </td></tr>
           <tr><td style="padding:16px 0 0;font-size:12px;line-height:18px;color:${C.faint};">
-            Or open this link: <a href="${esc(c.cta.url)}" style="color:${C.muted};word-break:break-all;">${esc(c.cta.url)}</a>
+            Or open <a href="${esc(c.cta.url)}" style="color:${C.muted};">${esc(linkPreview(c.cta.url))}</a>
           </td></tr>
         </table>
       </td></tr>
