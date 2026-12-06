@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { getRequestTimeZone } from "./tz-server";
-import { orgPath } from "./slug";
+import { mcpSettingsPath, orgSettingsPath } from "./slug";
+export { orgSettingsPath };
 import { LAST_WORKSPACE_COOKIE } from "./shell-cookies";
 export { LAST_WORKSPACE_COOKIE };
 import type { Access } from "./tenancy";
@@ -10,8 +11,6 @@ import type { SwitcherOrg } from "@/components/WorkspaceSwitcher";
 
 // Server-side inputs every app-shell layout needs.
 
-/** Every org member can open org settings (read-only without admin rights). */
-export const orgSettingsPath = (orgSlug: string) => orgPath(orgSlug, "/settings");
 
 export function switcherFor(access: Access): SwitcherOrg[] {
   return access.orgs.map((o) => ({
@@ -32,7 +31,6 @@ export function workspaceCrumbs(base: string): Crumbs {
     sections: [
       { prefix: "/analytics", label: "Analytics" },
       { prefix: "/integrations", label: "Integrations" },
-      { prefix: "/mcp", label: "MCP" },
       { prefix: "/functions", label: "Functions" },
     ],
     detail: { pattern: "/sessions/[^/]+", parent: "Sessions" },
@@ -46,6 +44,7 @@ export function orgCrumbs(base: string): Crumbs {
     sections: [
       { prefix: "/members", label: "Members" },
       { prefix: "/workspaces", label: "Workspaces" },
+      { prefix: "/mcp", label: "MCP" },
     ],
   };
 }
@@ -61,7 +60,6 @@ export function workspaceNav(base: string, orgSettings: string): Nav {
       { href: base, label: "Sessions", icon: "sessions", exact: true, also: [`${base}/sessions/`] },
       { href: `${base}/analytics`, label: "Analytics", icon: "analytics" },
       { href: `${base}/integrations`, label: "Integrations", icon: "integrations" },
-      { href: `${base}/mcp`, label: "MCP", icon: "mcp" },
       { href: `${base}/functions`, label: "Functions", icon: "functions" },
     ],
     footer: [{ href: orgSettings, label: "Settings", icon: "settings" }],
@@ -76,6 +74,7 @@ export function orgNav(orgSlug: string, back: string | null): Nav {
       { href: base, label: "General", icon: "settings", exact: true },
       { href: `${base}/members`, label: "Members", icon: "members" },
       { href: `${base}/workspaces`, label: "Workspaces", icon: "workspaces" },
+      { href: mcpSettingsPath(orgSlug), label: "MCP", icon: "mcp" },
     ],
     footer: [],
   };

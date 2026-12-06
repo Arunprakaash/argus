@@ -31,4 +31,10 @@ export function slugProblem(slug: string, kind: "org" | "workspace"): string | n
 }
 
 export const orgPath = (org: string, sub = "") => `/${org}${sub}`;
+
+/** Every org member can open org settings (read-only without admin rights). */
+export const orgSettingsPath = (orgSlug: string) => orgPath(orgSlug, "/settings");
+
+/** Connecting AI apps over MCP: one connection covers all your workspaces, so it lives in settings. */
+export const mcpSettingsPath = (orgSlug: string) => `${orgSettingsPath(orgSlug)}/mcp`;
 export const workspacePath = (org: string, ws: string, sub = "") => `/${org}/${ws}${sub}`;

@@ -7,6 +7,7 @@ import { Dialog } from "@/components/Modal";
 import Switch from "@/components/Switch";
 import { CopyIcon, KeyIcon, MailIcon, PlusIcon, SearchIcon, WebhookIcon } from "@/components/icons";
 import { fmtAgo } from "@/lib/format";
+import { mcpSettingsPath } from "@/lib/slug";
 import {
   NOTIFY_EVENTS,
   type ApiKeyRow,
@@ -265,7 +266,7 @@ export default function IntegrationsClient({
       <section className="ig-sec">
         <div className="ig-sec-h">
           <h2>API keys</h2>
-          <p>For scripts and services. AI apps can <Link href={`${ws.path}/mcp`}>connect with MCP</Link> instead.</p>
+          <p>For scripts and services. AI apps can <Link href={mcpSettingsPath(ws.org.slug)}>connect with MCP</Link> instead.</p>
           <button type="button" className="btn" onClick={() => setEditing("newKey")}><PlusIcon size={14} /> New key</button>
         </div>
         <div className="card ig-list">

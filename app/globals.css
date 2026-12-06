@@ -1295,7 +1295,8 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--focus
 .mcp-copy { gap: 6px; }
 .mcp-access { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .mcp-access-l { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 4px; }
-.mcp-access-warn { font-size: 12px; color: var(--danger-ink); }
+.mcp-scope { font-size: 12px; line-height: 1.6; color: var(--muted); }
+.mcp-scope b { font-weight: 600; color: var(--text); }
 .mcp-chip { font-size: 12px; font-weight: 500; padding: 3px 9px; border: 1px solid var(--border-strong); background: var(--bg); cursor: help; }
 .mcp-chip.off { color: var(--muted-2); border-style: dashed; background: none; }
 
