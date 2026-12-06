@@ -5,7 +5,7 @@ import { fmtAgo } from "@/lib/format";
 import { startOfDayInTz } from "@/lib/tz";
 import { getRequestTimeZone } from "@/lib/tz-server";
 import UptimeBars from "./UptimeBars";
-import { dayLevel, LEVEL_TEXT, type DayRuns } from "./uptime";
+import { LEVEL_TEXT, successRate, type DayRuns } from "./uptime";
 
 export const dynamic = "force-dynamic";
 
@@ -176,7 +176,7 @@ export default async function FunctionsPage() {
 
         <div className="fn-checks">
           <div className="fn-checks-h">
-            <span>Checks · last {HISTORY_DAYS} days</span>
+            <span>Checks</span>
             <span className="fn-legend">
               {(["ok", "warn", "bad", "none"] as const).map((l) => (
                 <span key={l}><i className={`up-sw ${l}`} />{LEVEL_TEXT[l]}</span>
@@ -185,20 +185,21 @@ export default async function FunctionsPage() {
           </div>
           {CHECKS.map((c) => {
             const st = s.checks.find((x) => x.kind === c.kind)!;
-            const now = dayLevel(st);
-            const state = { none: "No recent runs", ok: "Operational", warn: "Degraded", bad: "Failing" }[now];
+            const rate = successRate(st.days);
+            // Only a failure inside the health window is worth a line; older ones live in the bars.
+            const recentError = st.failed > 0 ? st.lastError : null;
             return (
               <div key={c.kind} className="fn-check">
                 <div className="fn-check-h">
                   <span className="fn-check-n">{c.icon}{c.label}</span>
-                  <span className={`fn-state ${now}`} title={`Last ${WINDOW_DAYS} days: ${st.ok} done, ${st.failed} failed`}>
-                    <i className={`up-sw ${now}`} />{state}
-                  </span>
+                  <span className="fn-rate" title={`Success over the last ${HISTORY_DAYS} days`}>{rate ?? "—"}</span>
                 </div>
                 <UptimeBars days={st.days} label={c.label} />
-                <div className="fn-check-e" title={st.lastError?.message}>
-                  {st.lastError ? <>Last failure {fmtAgo(st.lastError.at)}: <span className="mono">{st.lastError.message}</span></> : "Never failed"}
-                </div>
+                {recentError && (
+                  <div className="fn-check-e" title={recentError.message}>
+                    Failed {fmtAgo(recentError.at)}: <span className="mono">{recentError.message}</span>
+                  </div>
+                )}
               </div>
             );
           })}

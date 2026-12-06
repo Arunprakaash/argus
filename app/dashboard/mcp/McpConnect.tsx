@@ -1,14 +1,15 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { CheckIcon, CodeIcon, CopyIcon, CursorIcon, PlugIcon, SparkIcon, TerminalIcon } from "@/components/icons";
+import { CheckIcon, CopyIcon, PlugIcon } from "@/components/icons";
 import type { ClientGuide } from "@/lib/mcp/clients";
+import { ClaudeCodeLogo, ClaudeLogo, CursorLogo, VSCodeLogo } from "./client-logos";
 
 const CLIENT_ICON: Record<ClientGuide["id"], ReactNode> = {
-  claude: <SparkIcon size={20} />,
-  "claude-code": <TerminalIcon size={20} />,
-  cursor: <CursorIcon size={20} />,
-  vscode: <CodeIcon size={20} />,
+  claude: <ClaudeLogo />,
+  "claude-code": <ClaudeCodeLogo />,
+  cursor: <CursorLogo />,
+  vscode: <VSCodeLogo />,
   other: <PlugIcon size={20} />,
 };
 
