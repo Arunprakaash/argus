@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { requireSessionOrApiKey } from "@/lib/api-key";
+import { unauthorizedResponse } from "@/lib/auth-dashboard";
 import { getSessionDetail } from "@/lib/data";
 import { fmtDuration, fmtDate } from "@/lib/format";
 import * as XLSX from "xlsx";
@@ -6,7 +8,8 @@ import * as XLSX from "xlsx";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  if (!(await requireSessionOrApiKey(req))) return unauthorizedResponse();
   const { id } = await ctx.params;
   const data = await getSessionDetail(id);
   if (!data) return NextResponse.json({ error: "not found" }, { status: 404 });

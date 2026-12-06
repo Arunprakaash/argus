@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireSessionOrApiKey } from "@/lib/api-key";
+import { unauthorizedResponse } from "@/lib/auth-dashboard";
 import OpenAI from "openai";
 import { db } from "@/lib/db";
 import { getSemanticSearchSettings } from "@/lib/settings";
@@ -9,6 +11,7 @@ export const dynamic = "force-dynamic";
 const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY! });
 
 export async function POST(req: NextRequest) {
+  if (!(await requireSessionOrApiKey(req))) return unauthorizedResponse();
   const { q } = await req.json();
   if (!q?.trim()) return NextResponse.json({ sessions: [] });
 

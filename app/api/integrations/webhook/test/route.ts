@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireDashboardUser, unauthorizedResponse } from "@/lib/auth-dashboard";
 import { buildWebhookPayload } from "@/lib/notifications";
 
 export async function POST(req: NextRequest) {
+  if (!(await requireDashboardUser())) return unauthorizedResponse();
   const { url } = await req.json();
   if (!url) return NextResponse.json({ error: "url required" }, { status: 400 });
 
