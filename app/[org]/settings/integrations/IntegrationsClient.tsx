@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import Select from "@/components/Select";
 import { Dialog } from "@/components/Modal";
 import Switch from "@/components/Switch";
 import { CopyIcon, KeyIcon, MailIcon, PlusIcon, SearchIcon, WebhookIcon } from "@/components/icons";
 import { fmtAgo } from "@/lib/format";
-import { mcpSettingsPath } from "@/lib/slug";
+import { integrationsSettingsPath, mcpSettingsPath } from "@/lib/slug";
 import {
   NOTIFY_EVENTS,
   type ApiKeyRow,
@@ -100,7 +101,31 @@ type Editing = ChannelId | "livekit" | "newKey" | null;
 
 // ── Page ────────────────────────────────────────────────────────────────────
 
+type WorkspaceOption = { slug: string; name: string };
+
+/** Title, and which workspace's integrations these are (a picker when you're in more than one). */
+export function IntegrationsHead({ orgSlug, current, workspaces }: { orgSlug: string; current: string; workspaces: WorkspaceOption[] }) {
+  const router = useRouter();
+  return (
+    <div className="set-head int-head">
+      <div>
+        <h1 className="page">Integrations</h1>
+        <p className="sub">Where alerts go, and what Argus connects to. Each workspace has its own.</p>
+      </div>
+      {workspaces.length > 1 && (
+        <Select
+          label="Workspace"
+          value={current}
+          options={workspaces.map((w) => ({ value: w.slug, label: w.name }))}
+          onChange={(slug) => router.push(integrationsSettingsPath(orgSlug, slug))}
+        />
+      )}
+    </div>
+  );
+}
+
 export default function IntegrationsClient({
+  workspaces,
   slack,
   email,
   webhook,
@@ -109,6 +134,8 @@ export default function IntegrationsClient({
   semanticSearch: initialSemantic,
   apiKeys: initialApiKeys,
 }: {
+  /** This org's workspaces you're in, for the picker. */
+  workspaces: WorkspaceOption[];
   slack: SlackSettings;
   email: EmailSettings;
   webhook: GenericWebhookSettings;
@@ -161,9 +188,8 @@ export default function IntegrationsClient({
   const planName = livekitPlans.find((p) => p.id === livekit.plan)?.name ?? livekit.plan;
 
   return (
-    <div className="content">
-      <h1 className="page">Integrations</h1>
-      <p className="sub">Where alerts go, and what Argus connects to.</p>
+    <div className="content set">
+      <IntegrationsHead orgSlug={ws.org.slug} current={ws.slug} workspaces={workspaces} />
 
       {/* Alerts: one grid instead of the same checklist per channel */}
       <section className="ig-sec">

@@ -37,4 +37,8 @@ export const orgSettingsPath = (orgSlug: string) => orgPath(orgSlug, "/settings"
 
 /** Connecting AI apps over MCP: one connection covers all your workspaces, so it lives in settings. */
 export const mcpSettingsPath = (orgSlug: string) => `${orgSettingsPath(orgSlug)}/mcp`;
+
+/** A workspace's integrations (alerts, LiveKit, API keys), in org settings; without a workspace, the picker's default. */
+export const integrationsSettingsPath = (orgSlug: string, wsSlug?: string) =>
+  `${orgSettingsPath(orgSlug)}/integrations${wsSlug ? `/${wsSlug}` : ""}`;
 export const workspacePath = (org: string, ws: string, sub = "") => `/${org}/${ws}${sub}`;
