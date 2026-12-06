@@ -2,6 +2,10 @@ import type { ReactNode } from "react";
 import { ArrowRightIcon, BoltIcon, CheckIcon, FlagIcon, QueueIcon, ScaleIcon, StopIcon } from "@/components/icons";
 import { db } from "@/lib/db";
 import { fmtAgo } from "@/lib/format";
+import { startOfDayInTz } from "@/lib/tz";
+import { getRequestTimeZone } from "@/lib/tz-server";
+import UptimeBars from "./UptimeBars";
+import { dayLevel, LEVEL_TEXT, type DayRuns } from "./uptime";
 
 export const dynamic = "force-dynamic";
 
@@ -17,21 +21,47 @@ const CHECKS: { kind: string; label: string; icon: ReactNode }[] = [
 /** First sentence, with masked secrets (long runs of *) collapsed. */
 const shortError = (msg: string) => msg.replace(/\*{4,}/g, "…").split(/(?<=\.)\s/)[0];
 
-type CheckStats = { kind: string; ok: number; failed: number; total: number; lastError: { message: string; at: string } | null };
+type CheckStats = { kind: string; ok: number; failed: number; days: DayRuns[]; lastError: { message: string; at: string } | null };
 
-/** Exact counts (head requests), so nothing is capped by the API's row limit. */
-async function getStats() {
+/** Days shown in each check's status strip. */
+const HISTORY_DAYS = 90;
+const PAGE = 1000;
+
+/** Every run in the window (paged past the API's row cap), bucketed by local day. */
+async function dailyRuns(tz: string, now: Date) {
+  const since = startOfDayInTz(tz, new Date(now.getTime() - (HISTORY_DAYS - 1) * 86_400_000));
+  const rows: { kind: string; status: string; created_at: string }[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await db()
+      .from("analyses")
+      .select("kind, status, created_at")
+      .gte("created_at", since.toISOString())
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`analyses history: ${error.message}`);
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE) break;
+  }
+
+  const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
+  const dates = [...new Set(Array.from({ length: HISTORY_DAYS + 1 }, (_, i) => dayKey.format(new Date(now.getTime() - (HISTORY_DAYS - i) * 86_400_000))))].slice(-HISTORY_DAYS);
+
+  return Object.fromEntries(
+    CHECKS.map(({ kind }) => {
+      const byDay = new Map(dates.map((date) => [date, { date, ok: 0, failed: 0 }]));
+      for (const r of rows) {
+        if (r.kind !== kind) continue;
+        const d = byDay.get(dayKey.format(new Date(r.created_at)));
+        if (d) r.status === "error" ? d.failed++ : d.ok++;
+      }
+      return [kind, [...byDay.values()]];
+    }),
+  ) as Record<string, DayRuns[]>;
+}
+
+async function getStats(tz: string) {
   const supabase = db();
-  const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000).toISOString();
-  const count = async (f: { kind?: string; status?: string; recent?: boolean }) => {
-    let q = supabase.from("analyses").select("id", { count: "exact", head: true });
-    if (f.kind) q = q.eq("kind", f.kind);
-    if (f.status) q = q.eq("status", f.status);
-    if (f.recent) q = q.gte("created_at", since);
-    const { count: n, error } = await q;
-    if (error) throw new Error(`analyses count: ${error.message}`);
-    return n ?? 0;
-  };
+  const now = new Date();
   const lastError = async (kind: string) => {
     const { data } = await supabase
       .from("analyses")
@@ -44,20 +74,23 @@ async function getStats() {
     return data ? { message: shortError(String(data.error ?? "Unknown error")), at: data.created_at as string } : null;
   };
 
-  const [last, checks] = await Promise.all([
+  const [last, allTime, history, errors] = await Promise.all([
     supabase.from("analyses").select("created_at").order("created_at", { ascending: false }).limit(1).maybeSingle(),
-    Promise.all(
-      CHECKS.map(async ({ kind }): Promise<CheckStats> => {
-        const [ok, failed, total, err] = await Promise.all([
-          count({ kind, status: "done", recent: true }),
-          count({ kind, status: "error", recent: true }),
-          count({ kind }),
-          lastError(kind),
-        ]);
-        return { kind, ok, failed, total, lastError: err };
-      }),
-    ),
+    supabase.from("analyses").select("id", { count: "exact", head: true }),
+    dailyRuns(tz, now),
+    Promise.all(CHECKS.map(async ({ kind }) => [kind, await lastError(kind)] as const)),
   ]);
+  if (allTime.error) throw new Error(`analyses count: ${allTime.error.message}`);
+
+  const recent = (kind: string) => history[kind].slice(-WINDOW_DAYS);
+  const sum = (days: DayRuns[], k: "ok" | "failed") => days.reduce((n, d) => n + d[k], 0);
+  const checks: CheckStats[] = CHECKS.map(({ kind }) => ({
+    kind,
+    ok: sum(recent(kind), "ok"),
+    failed: sum(recent(kind), "failed"),
+    days: history[kind],
+    lastError: Object.fromEntries(errors)[kind] ?? null,
+  }));
 
   const runs = checks.reduce((n, c) => n + c.ok + c.failed, 0);
   const failed = checks.reduce((n, c) => n + c.failed, 0);
@@ -65,7 +98,7 @@ async function getStats() {
     lastRun: (last.data as { created_at?: string } | null)?.created_at ?? null,
     runs,
     failed,
-    allTime: checks.reduce((n, c) => n + c.total, 0),
+    allTime: allTime.count ?? 0,
     checks,
   };
 }
@@ -92,7 +125,7 @@ const Arrow = ({ label }: { label?: string }) => (
 );
 
 export default async function FunctionsPage() {
-  const s = await getStats();
+  const s = await getStats(await getRequestTimeZone());
   const healthy = s.failed === 0;
 
   return (
@@ -143,30 +176,26 @@ export default async function FunctionsPage() {
 
         <div className="fn-checks">
           <div className="fn-checks-h">
-            <span>Checks · last {WINDOW_DAYS} days</span>
+            <span>Checks · last {HISTORY_DAYS} days</span>
             <span className="fn-legend">
-              <i className="ok" /> Done <i className="bad" /> Failed
+              {(["ok", "warn", "bad", "none"] as const).map((l) => (
+                <span key={l}><i className={`up-sw ${l}`} />{LEVEL_TEXT[l]}</span>
+              ))}
             </span>
           </div>
           {CHECKS.map((c) => {
             const st = s.checks.find((x) => x.kind === c.kind)!;
-            const runs = st.ok + st.failed;
+            const now = dayLevel(st);
+            const state = { none: "No recent runs", ok: "Operational", warn: "Degraded", bad: "Failing" }[now];
             return (
               <div key={c.kind} className="fn-check">
-                <div className="fn-check-n">{c.icon}{c.label}</div>
-                <div className="fn-bar" role="img" aria-label={`${st.ok} done, ${st.failed} failed`}>
-                  {runs === 0 ? (
-                    <span className="fn-bar-empty">No runs</span>
-                  ) : (
-                    <>
-                      {st.ok > 0 && <i className="ok" style={{ flexGrow: st.ok }} title={`${st.ok} done`} />}
-                      {st.failed > 0 && <i className="bad" style={{ flexGrow: st.failed }} title={`${st.failed} failed`} />}
-                    </>
-                  )}
+                <div className="fn-check-h">
+                  <span className="fn-check-n">{c.icon}{c.label}</span>
+                  <span className={`fn-state ${now}`} title={`Last ${WINDOW_DAYS} days: ${st.ok} done, ${st.failed} failed`}>
+                    <i className={`up-sw ${now}`} />{state}
+                  </span>
                 </div>
-                <div className="fn-check-v">
-                  <b>{st.ok}</b> done{st.failed > 0 && <> · <b className="fn-bad">{st.failed}</b> failed</>}
-                </div>
+                <UptimeBars days={st.days} label={c.label} />
                 <div className="fn-check-e" title={st.lastError?.message}>
                   {st.lastError ? <>Last failure {fmtAgo(st.lastError.at)}: <span className="mono">{st.lastError.message}</span></> : "Never failed"}
                 </div>
