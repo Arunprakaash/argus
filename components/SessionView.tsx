@@ -10,6 +10,7 @@ import TranscriptReplayPanel from "./TranscriptReplayPanel";
 import { preconnectVideoOrigin } from "@/lib/video-preconnect";
 import ResponseTimePanel, { ResponseChip } from "./ResponseTimePanel";
 import SessionTimeline from "./SessionTimeline";
+import SessionWhen from "./SessionWhen";
 import { matchRepliesToTurns, type Reply } from "@/lib/response-time";
 import { fmtUsd, USAGE_TYPE_LABEL } from "@/lib/cost";
 import type { CostSummary } from "@/lib/pricing";
@@ -317,10 +318,7 @@ export default function SessionView({
             <h1 className="page" style={{ marginBottom: 0 }}>{s.candidate_name || "Unknown candidate"}</h1>
             <span className={`badge dot ${statusBadgeClass(s.status)}`}>{s.status}</span>
           </div>
-          <div className="muted" style={{ fontSize: 13 }}>
-            <span className="mono">{s.room_name}</span>
-            {s.started_at && <> · <span><LocalTime iso={s.started_at} /></span>{s.ended_at && <span> – <LocalTime iso={s.ended_at} /></span>}</>}
-          </div>
+          <SessionWhen startedAt={s.started_at} endedAt={s.ended_at} durationSec={s.duration_sec} />
         </div>
         <a
           href={`/api/sessions/${s.id}/export`}
