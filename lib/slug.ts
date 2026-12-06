@@ -6,7 +6,7 @@ const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 /** Top-level routes an org slug must not shadow, and org-level routes a workspace slug must not. */
 export const RESERVED_ORG_SLUGS = new Set([
   "api", "auth", "login", "logout", "signup", "oauth", "invite", "invites", "new", "dashboard",
-  "account", "settings", "admin", "help", "docs", "static", "public", "well-known", "_next",
+  "account", "settings", "admin", "help", "docs", "design", "static", "public", "well-known", "_next",
 ]);
 export const RESERVED_WORKSPACE_SLUGS = new Set(["settings", "new", "members", "workspaces", "billing", "api"]);
 

@@ -45,7 +45,7 @@ const TOOL_LABELS: Record<string, string> = {
   postpone_interview:      "Candidate tried to postpone",
   complete_interview:      "Interview completed",
 };
-const TOOL_COLOR = "#556c72";
+const TOOL_COLOR = "var(--muted)";
 
 type MergedItem =
   | { _kind: "turn"; id: string; role: string; text: string; ts: string; interrupted?: boolean }
@@ -61,7 +61,7 @@ function ToolCallRow({ item }: { item: Extract<MergedItem, { _kind: "tool" }> })
         style={{
           display: "flex", alignItems: "center", gap: 10,
           padding: "8px 14px", cursor: "pointer",
-          background: open ? `${c}35` : `${c}20`,
+          background: `color-mix(in srgb, ${c} ${open ? 21 : 13}%, transparent)`,
           fontSize: 12,
         }}
       >
@@ -71,7 +71,7 @@ function ToolCallRow({ item }: { item: Extract<MergedItem, { _kind: "tool" }> })
         <span style={{ color: "var(--muted)", fontSize: 10 }}>{open ? "▲" : "▼"}</span>
       </div>
       {open && (
-        <div style={{ background: `${c}0d`, borderTop: `1px solid ${c}30`, padding: "10px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
+        <div style={{ background: `color-mix(in srgb, ${c} 5%, transparent)`, borderTop: `1px solid color-mix(in srgb, ${c} 19%, transparent)`, padding: "10px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
           {item.args != null && (
             <div>
               <div style={{ fontSize: 10, textTransform: "uppercase", color: "var(--muted)", marginBottom: 3, letterSpacing: "0.06em" }}>Arguments</div>
