@@ -1,12 +1,24 @@
 import type * as z from "zod/v4";
 import type { McpServer, ToolAnnotations, CallToolResult, ToolCallback } from "@modelcontextprotocol/server";
-import type { Principal } from "./auth";
-import type { Permission } from "./permissions";
+import type { McpWorkspace, Principal } from "./auth";
+import type { Permission } from "../permissions";
 import { assertWithinRateLimit, recordCall } from "./audit";
 import { ToolError } from "./errors";
+import { WorkspaceRef, workspaceByRef, workspaceBySession } from "./scope";
 
-// One shape for every tool. Tool modules hold only domain logic; scope checks,
-// rate limiting, error mapping, result encoding and audit happen here once.
+// One shape for every tool. Tool modules hold only domain logic; workspace
+// resolution, permission checks, rate limiting, error mapping, result encoding
+// and audit happen here once.
+//
+// Scope says where a call's workspace comes from:
+//   "workspace"  an optional `workspace` argument (added to the input here)
+//   "session"    the session named by `session_id`
+//   "account"    none: the tool is about the caller (e.g. list_workspaces)
+
+export type Scope = "workspace" | "session" | "account";
+export type ToolContext<S extends Scope> = S extends "account"
+  ? { principal: Principal }
+  : { principal: Principal; ws: McpWorkspace };
 
 export type ResourceLink = { uri: string; name: string; description?: string; mimeType?: string };
 
@@ -19,15 +31,16 @@ export type ToolOutput<O> = {
   sessionId?: string;
 };
 
-export type ToolDef<I extends z.ZodObject = z.ZodObject, O extends z.ZodObject = z.ZodObject> = {
+export type ToolDef<I extends z.ZodObject = z.ZodObject, O extends z.ZodObject = z.ZodObject, S extends Scope = Scope> = {
   name: string;
   title: string;
   description: string;
   permission: Permission;
+  scope: S;
   annotations: ToolAnnotations;
   input: I;
   output: O;
-  run: (args: z.output<I>, principal: Principal) => Promise<ToolOutput<z.output<O>>>;
+  run: (args: z.output<I>, ctx: ToolContext<S>) => Promise<ToolOutput<z.output<O>>>;
 };
 
 /** A defined tool with its schema types sealed in, so tools of different shapes share one list. */
@@ -39,7 +52,7 @@ export type Tool = {
   register: (server: McpServer, principal: Principal) => void;
 };
 
-export const defineTool = <I extends z.ZodObject, O extends z.ZodObject>(def: ToolDef<I, O>): Tool => ({
+export const defineTool = <I extends z.ZodObject, O extends z.ZodObject, S extends Scope>(def: ToolDef<I, O, S>): Tool => ({
   name: def.name,
   title: def.title,
   description: def.description,
@@ -68,13 +81,25 @@ function encode<O>(out: ToolOutput<O>): CallToolResult {
 
 const failure = (text: string): CallToolResult => ({ content: [{ type: "text", text }], isError: true });
 
-function registerTool<I extends z.ZodObject, O extends z.ZodObject>(server: McpServer, def: ToolDef<I, O>, principal: Principal): void {
+/** The call's context: its workspace, resolved from the arguments per the tool's scope. */
+async function contextFor<S extends Scope>(def: ToolDef<z.ZodObject, z.ZodObject, S>, args: Record<string, unknown>, principal: Principal): Promise<ToolContext<S>> {
+  if (def.scope === "account") return { principal } as ToolContext<S>;
+  const ws =
+    def.scope === "session"
+      ? await workspaceBySession(principal, def.permission, String(args.session_id))
+      : workspaceByRef(principal, def.permission, typeof args.workspace === "string" ? args.workspace : undefined, def.name);
+  return { principal, ws } as ToolContext<S>;
+}
+
+function registerTool<I extends z.ZodObject, O extends z.ZodObject, S extends Scope>(server: McpServer, def: ToolDef<I, O, S>, principal: Principal): void {
+  const inputSchema = def.scope === "workspace" ? def.input.extend({ workspace: WorkspaceRef.optional() }) : def.input;
   server.registerTool(
     def.name,
     {
       title: def.title,
       description: def.description,
-      inputSchema: def.input,
+      // The SDK's generic wants exactly I; the extended object is I plus `workspace`.
+      inputSchema: inputSchema as I,
       outputSchema: def.output,
       annotations: { title: def.title, ...def.annotations },
     },
@@ -85,9 +110,12 @@ function registerTool<I extends z.ZodObject, O extends z.ZodObject>(server: McpS
       let ok = false;
       const sid = (args as { session_id?: unknown }).session_id;
       let sessionId = typeof sid === "string" ? sid : undefined;
+      let workspaceId: string | undefined;
       try {
         await assertWithinRateLimit(principal);
-        const out = await def.run(args, principal);
+        const ctx = await contextFor(def as unknown as ToolDef<z.ZodObject, z.ZodObject, S>, args as Record<string, unknown>, principal);
+        if ("ws" in ctx) workspaceId = ctx.ws.id;
+        const out = await def.run(args, ctx);
         ok = true;
         sessionId = out.sessionId ?? sessionId;
         return encode(out);
@@ -96,7 +124,7 @@ function registerTool<I extends z.ZodObject, O extends z.ZodObject>(server: McpS
         console.error(`mcp tool ${def.name}:`, e);
         return failure(INTERNAL_ERROR);
       } finally {
-        recordCall({ principal, tool: def.name, sessionId, ok, ms: performance.now() - started });
+        recordCall({ principal, tool: def.name, workspaceId, sessionId, ok, ms: performance.now() - started });
       }
     }) as ToolCallback<I>,
   );

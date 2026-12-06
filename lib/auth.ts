@@ -1,22 +1,26 @@
+import { timingSafeEqual } from "crypto";
 import { env } from "./env";
+import { findApiKey, readApiKeyFromRequest } from "./api-key";
+import { PERMISSIONS } from "./permissions";
+import { envCredentialsWorkspace, type WorkspaceId } from "./tenancy";
 
-// Constant-time-ish comparison to avoid trivial timing leaks.
 function safeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let mismatch = 0;
-  for (let i = 0; i < a.length; i++) mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return mismatch === 0;
+  const x = Buffer.from(a);
+  const y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
 }
 
-// Verify the ingestion API key presented by the observer SDK.
-// Accepts either `Authorization: Bearer <key>` or `x-api-key: <key>`.
-export function verifyIngestAuth(req: Request): boolean {
-  const expected = env.ingestApiKey();
-  const bearer = req.headers.get("authorization");
-  if (bearer?.startsWith("Bearer ")) {
-    return safeEqual(bearer.slice(7).trim(), expected);
-  }
-  const apiKey = req.headers.get("x-api-key");
-  if (apiKey) return safeEqual(apiKey.trim(), expected);
-  return false;
+/**
+ * The workspace an observer batch belongs to, or null when the request isn't
+ * authorized. Accepts a workspace API key with ingest:write, or the
+ * deployment's INGEST_API_KEY (which delivers into the env-credentials workspace).
+ * Sent as `Authorization: Bearer <key>` or `x-api-key: <key>`.
+ */
+export async function ingestWorkspace(req: Request): Promise<WorkspaceId | null> {
+  const token = readApiKeyFromRequest(req);
+  if (!token) return null;
+  const key = await findApiKey(token);
+  if (key) return key.scopes.includes(PERMISSIONS.ingestWrite) ? key.workspaceId : null;
+  const envKey = env.ingestApiKey();
+  return envKey && safeEqual(token, envKey) ? envCredentialsWorkspace() : null;
 }

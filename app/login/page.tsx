@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabaseBrowser } from "@/lib/supabase-browser";
 import { safeNextPath } from "@/lib/safe-redirect";
 
@@ -8,6 +8,8 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // An error passed back from /auth/callback (e.g. "Argus is invite-only…").
+  useEffect(() => setError(new URLSearchParams(window.location.search).get("error")), []);
   const [loading, setLoading] = useState(false);
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";

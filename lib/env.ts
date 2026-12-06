@@ -24,7 +24,8 @@ export const env = {
   supabaseUrl: () => required("SUPABASE_URL"),
   supabaseServiceRoleKey: () => required("SUPABASE_SERVICE_ROLE_KEY"),
 
-  ingestApiKey: () => required("INGEST_API_KEY"),
+  /** Deployment-wide ingest key (optional; workspace API keys with ingest:write also work). */
+  ingestApiKey: () => optional("INGEST_API_KEY"),
 
   livekitUrl: () => required("LIVEKIT_URL"),
   livekitApiKey: () => required("LIVEKIT_API_KEY"),

@@ -5,9 +5,10 @@ import type { Principal } from "./auth";
 import { assertWithinRateLimit, recordCall } from "./audit";
 import { mcpConfig } from "./config";
 import { ToolError } from "./errors";
-import { PERMISSION_INFO, PERMISSIONS, type Permission } from "./permissions";
+import { PERMISSION_INFO, PERMISSIONS, type Permission } from "../permissions";
 import { SessionId } from "./schemas";
 import { loadSession, toSessionSummary } from "./session";
+import { workspaceBySession } from "./scope";
 import { epochSec, sessionResourceUri, speakerOf, transcriptResourceUri } from "./shape";
 
 // Resources are picked by the user or app (e.g. an @-mention), unlike tools.
@@ -19,19 +20,21 @@ const GLOSSARY_URI = "argus://glossary";
 type Read = { contents: { uri: string; mimeType: string; text: string }[] };
 
 /** Same guard rails as tools: permission, rate limit, audit, not-found mapping. */
-async function guarded(principal: Principal, name: string, uri: string, sessionId: string | undefined, read: () => Promise<Read>) {
+async function guarded(principal: Principal, name: string, uri: string, sessionId: string | undefined, read: () => Promise<Read & { workspaceId?: string }>) {
   const started = performance.now();
   let ok = false;
+  let workspaceId: string | undefined;
   try {
     await assertWithinRateLimit(principal);
-    const out = await read();
+    const { workspaceId: ws, ...out } = await read();
+    workspaceId = ws;
     ok = true;
     return out;
   } catch (e) {
     if (e instanceof ToolError && sessionId) throw new ResourceNotFoundError(uri, e.message);
     throw e;
   } finally {
-    recordCall({ principal, tool: `resource:${name}`, sessionId, ok, ms: performance.now() - started });
+    recordCall({ principal, tool: `resource:${name}`, workspaceId, sessionId, ok, ms: performance.now() - started });
   }
 }
 
@@ -91,8 +94,9 @@ export function registerResources(server: McpServer, principal: Principal): void
         const id = variable(vars.id);
         if (!isSessionId(id)) throw new ResourceNotFoundError(uri.href);
         return guarded(principal, "session", uri.href, id, async () => {
-          const summary = toSessionSummary(await loadSession(id));
-          return { contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(summary) }] };
+          const ws = await workspaceBySession(principal, PERMISSIONS.sessionsRead, id);
+          const summary = toSessionSummary(ws, await loadSession(ws, id));
+          return { workspaceId: ws.id, contents: [{ uri: uri.href, mimeType: "application/json", text: JSON.stringify(summary) }] };
         });
       },
     );
@@ -112,13 +116,14 @@ export function registerResources(server: McpServer, principal: Principal): void
         const id = variable(vars.id);
         if (!isSessionId(id)) throw new ResourceNotFoundError(uri.href);
         return guarded(principal, "transcript", uri.href, id, async () => {
-          const d = await loadSession(id);
+          const ws = await workspaceBySession(principal, PERMISSIONS.transcriptsRead, id);
+          const d = await loadSession(ws, id);
           const start = d.activity.start ?? epochSec((d.session as { started_at?: string }).started_at) ?? 0;
           const turns = d.transcript as { role: string; text: string; ts: string }[];
           const text = turns
             .map((t) => `[${fmtClock(new Date(t.ts).getTime() / 1000 - start)}] ${speakerOf(t.role) === "candidate" ? "Candidate" : "Agent"}: ${t.text}`)
             .join("\n");
-          return { contents: [{ uri: uri.href, mimeType: "text/markdown", text: text || "(no transcript)" }] };
+          return { workspaceId: ws.id, contents: [{ uri: uri.href, mimeType: "text/markdown", text: text || "(no transcript)" }] };
         });
       },
     );

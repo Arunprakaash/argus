@@ -3,14 +3,14 @@ import type { ReactNode } from "react";
 import ArgusMark from "@/components/ArgusMark";
 import { ClientLogo } from "@/components/client-logos";
 import { BoltIcon, EyeIcon, PenIcon, QuoteIcon, ShieldIcon } from "@/components/icons";
-import { getUserRole } from "@/lib/data";
-import { BASE_PERMISSION, PERMISSION_INFO, PERMISSION_TITLE, permissionsForRole, type Permission } from "@/lib/mcp/permissions";
+import { BASE_PERMISSION, MCP_PERMISSIONS, PERMISSION_INFO, PERMISSION_TITLE, type Permission } from "@/lib/permissions";
+import { getAccess } from "@/lib/tenancy";
 import { supabaseServer } from "@/lib/supabase-server";
 import { decide } from "./actions";
 
 export const dynamic = "force-dynamic";
 
-const PERMISSION_ICON: Record<Permission, ReactNode> = {
+const PERMISSION_ICON: Partial<Record<Permission, ReactNode>> = {
   "sessions:read": <EyeIcon size={16} />,
   "transcripts:read": <QuoteIcon size={16} />,
   "notes:write": <PenIcon size={16} />,
@@ -60,9 +60,11 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
   // Already approved earlier: Supabase hands back the client's redirect directly.
   if (!("authorization_id" in data)) redirect(data.redirect_url);
 
-  const role = await getUserRole(user.id);
-  const permissions = permissionsForRole(role);
+  // The app gets, in each workspace, what this person can do there.
+  const { workspaces } = await getAccess(user.id);
+  const permissions = MCP_PERMISSIONS.filter((p) => workspaces.some((w) => w.permissions.includes(p)));
   const member = permissions.includes(BASE_PERMISSION);
+  const scopeLabel = workspaces.length === 1 ? workspaces[0].name : `${workspaces.length} workspaces`;
   const redirectUrl = new URL(data.redirect_uri);
   const local = isLocal(redirectUrl.hostname);
   const insecure = redirectUrl.protocol !== "https:" && !local;
@@ -75,7 +77,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
       <p className="consent-acct">
         <span className="consent-av" aria-hidden="true">{(user.email ?? "?")[0].toUpperCase()}</span>
         {user.email}
-        {role && <span className="consent-role">{role}</span>}
+        {member && <span className="consent-role">{scopeLabel}</span>}
       </p>
 
       <section className="card consent-card">
@@ -92,7 +94,7 @@ export default async function ConsentPage({ searchParams }: { searchParams: Prom
                 </li>
               ))}
             </ul>
-            <p className="consent-note"><ShieldIcon size={14} />Only approve apps you trust</p>
+            <p className="consent-note"><ShieldIcon size={14} />Limited to your role in each workspace. Only approve apps you trust.</p>
           </>
         ) : (
           <p className="consent-warn">Your account has no Argus access yet. Ask an admin to add you.</p>

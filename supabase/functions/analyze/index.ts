@@ -195,10 +195,11 @@ Return JSON: { "findings": [ { "category": string, "severity": "low|medium|high"
 async function processJob(sessionId: string, silent = false) {
   const { data: session } = await supabase
     .from("sessions")
-    .select("id, status, completion_reason, fixed_questions, started_at, ended_at")
+    .select("id, workspace_id, status, completion_reason, fixed_questions, started_at, ended_at")
     .eq("id", sessionId)
     .single();
   if (!session) return;
+  const ws = session.workspace_id as string;
 
   const { data: turns } = await supabase
     .from("transcript_turns")
@@ -252,8 +253,8 @@ async function processJob(sessionId: string, silent = false) {
 
   // 4) transcript embedding for semantic search (when enabled in settings)
   try {
-    const { data: semanticCfg } = await supabase.from("settings").select("value").eq("key", "semantic_search").single();
-    const semanticEnabled = (semanticCfg?.value as { enabled?: boolean } | null)?.enabled ?? false;
+    const semanticCfg = await getSetting(ws, "semantic_search");
+    const semanticEnabled = (semanticCfg as { enabled?: boolean } | null)?.enabled ?? false;
 
     if (semanticEnabled) {
       const text = turnList.map((t) => `${t.role}: ${t.text}`).join("\n").slice(0, 8000);
@@ -270,7 +271,7 @@ async function processJob(sessionId: string, silent = false) {
   // Integration notifications — read settings, fire if conditions met
   if (silent) return;
   try {
-    await dispatchIntegrations(sessionId);
+    await dispatchIntegrations(sessionId, ws);
   } catch (_) { /* non-fatal */ }
 }
 
@@ -281,9 +282,26 @@ type NotifyOn = {
   proctoring?: boolean;
 };
 
-async function getSetting(key: string) {
-  const { data } = await supabase.from("settings").select("value").eq("key", key).single();
-  return data?.value as Record<string, unknown> | null;
+/** A setting of the session's workspace (integrations, LiveKit, semantic search). */
+async function getSetting(workspaceId: string, key: string) {
+  const { data } = await supabase
+    .from("workspace_settings")
+    .select("value")
+    .eq("workspace_id", workspaceId)
+    .eq("key", key)
+    .maybeSingle();
+  return (data?.value ?? null) as Record<string, unknown> | null;
+}
+
+/** "/{org}/{workspace}" for dashboard links. */
+async function workspacePath(workspaceId: string): Promise<string | null> {
+  const { data } = await supabase
+    .from("workspaces")
+    .select("slug, organizations!inner(slug)")
+    .eq("id", workspaceId)
+    .maybeSingle();
+  const org = (data?.organizations as unknown as { slug: string } | null)?.slug;
+  return data && org ? `/${org}/${data.slug}` : null;
 }
 
 function livekitLink(base: string, livekitSessionId: string) {
@@ -291,14 +309,15 @@ function livekitLink(base: string, livekitSessionId: string) {
   return `${trimmed}/sessions/${livekitSessionId}`;
 }
 
-async function buildAlertContext(sessionId: string) {
+async function buildAlertContext(sessionId: string, ws: string) {
   const appBase = Deno.env.get("ARGUS_APP_URL")?.replace(/\/$/, "") ?? "";
-  const [{ data: session }, { data: analyses }, { data: flags }, livekitCfg, slackCfg] = await Promise.all([
+  const [{ data: session }, { data: analyses }, { data: flags }, livekitCfg, slackCfg, wsPath] = await Promise.all([
     supabase.from("sessions").select("candidate_name, room_name, livekit_session_id, status, completion_reason, interview_type").eq("id", sessionId).single(),
     supabase.from("analyses").select("kind, verdict").eq("session_id", sessionId),
     supabase.from("flags").select("type, ts, data").eq("session_id", sessionId).order("ts"),
-    getSetting("livekit_integration"),
-    getSetting("slack_integration"),
+    getSetting(ws, "livekit_integration"),
+    getSetting(ws, "slack_integration"),
+    workspacePath(ws),
   ]);
 
   const byKind: Record<string, any> = {};
@@ -311,7 +330,7 @@ async function buildAlertContext(sessionId: string) {
     typeof flag.type === "string" && flag.type.startsWith("vision_"),
   );
 
-  const dashboardUrl = appBase ? `${appBase}/dashboard/sessions/${sessionId}` : null;
+  const dashboardUrl = appBase && wsPath ? `${appBase}${wsPath}/sessions/${sessionId}` : null;
   const livekitBase = (livekitCfg as { dashboard_url?: string } | null)?.dashboard_url ?? "";
   const livekitSid = (session as { livekit_session_id?: string } | null)?.livekit_session_id;
   const livekitUrl = livekitBase && livekitSid ? livekitLink(livekitBase, livekitSid) : null;
@@ -397,12 +416,12 @@ async function sendResendEmail(to: string, subject: string, text: string) {
   });
 }
 
-async function dispatchIntegrations(sessionId: string) {
-  const ctx = await buildAlertContext(sessionId);
+async function dispatchIntegrations(sessionId: string, ws: string) {
+  const ctx = await buildAlertContext(sessionId, ws);
   const [slackCfg, emailCfg, webhookCfg] = await Promise.all([
-    getSetting("slack_integration"),
-    getSetting("email_integration"),
-    getSetting("generic_webhook_integration"),
+    getSetting(ws, "slack_integration"),
+    getSetting(ws, "email_integration"),
+    getSetting(ws, "generic_webhook_integration"),
   ]);
 
   const slack = slackCfg as { webhook_url?: string; enabled?: boolean; notify_on?: NotifyOn } | null;

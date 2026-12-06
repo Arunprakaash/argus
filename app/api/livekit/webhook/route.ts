@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { webhookReceiver } from "@/lib/livekit";
 import { db } from "@/lib/db";
+import { envCredentialsWorkspace } from "@/lib/tenancy";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +21,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "invalid signature" }, { status: 401 });
   }
 
+  // Signed with the deployment's LiveKit keys, so it belongs to the workspace
+  // those credentials deliver into.
+  const ws = await envCredentialsWorkspace();
+  if (!ws) return NextResponse.json({ ok: true, ignored: "no workspace for these credentials" });
+
   const supabase = db();
   const roomName = event.room?.name ?? event.egressInfo?.roomName;
 
@@ -30,11 +36,12 @@ export async function POST(req: Request) {
         const livekitSessionId = event.room?.sid ?? null;
         await supabase.from("sessions").upsert(
           {
+            workspace_id: ws,
             room_name: roomName,
             started_at: new Date().toISOString(),
             ...(livekitSessionId ? { livekit_session_id: livekitSessionId } : {}),
           },
-          { onConflict: "room_name" },
+          { onConflict: "workspace_id,room_name" },
         );
         break;
       }
@@ -47,6 +54,7 @@ export async function POST(req: Request) {
         await supabase
           .from("sessions")
           .update(endedPatch)
+          .eq("workspace_id", ws)
           .eq("room_name", roomName)
           .is("ended_at", null);
         // The room is gone, so nothing is in progress any more. If the agent never
@@ -55,12 +63,14 @@ export async function POST(req: Request) {
         await supabase
           .from("sessions")
           .update({ status: "abandoned", completion_reason: "room_finished" })
+          .eq("workspace_id", ws)
           .eq("room_name", roomName)
           .eq("status", "active")
           .is("completion_reason", null);
         await supabase
           .from("sessions")
           .update({ status: "abandoned" })
+          .eq("workspace_id", ws)
           .eq("room_name", roomName)
           .eq("status", "active");
         break;

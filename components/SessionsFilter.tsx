@@ -6,6 +6,7 @@ import { useCallback, useTransition, useState, useRef, useEffect } from "react";
 import { statusBadgeClass, fmtDuration } from "@/lib/format";
 import SessionsTable from "@/components/SessionsTable";
 import type { SessionRow } from "@/lib/data";
+import { useWorkspace } from "./workspace-context";
 
 const STATUSES = [
   { value: "", label: "All" },
@@ -41,6 +42,7 @@ export default function SessionsFilter({
   semanticSearchEnabled?: boolean;
 }) {
   const router = useRouter();
+  const ws = useWorkspace();
   const pathname = usePathname();
   const params = useSearchParams();
   const [isPending, startTransition] = useTransition();
@@ -159,7 +161,7 @@ export default function SessionsFilter({
       const res = await fetch("/api/sessions/semantic-search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ q: val }),
+        body: JSON.stringify({ q: val, workspaceId: ws.id }),
       });
       const data = await res.json();
       setNlResults(data.sessions ?? []);
@@ -265,7 +267,7 @@ export default function SessionsFilter({
                 </thead>
                 <tbody>
                   {nlResults.map((s) => (
-                    <tr key={s.id} className="clickable" onClick={() => router.push(`/dashboard/sessions/${s.id}`)}>
+                    <tr key={s.id} className="clickable" onClick={() => router.push(`${ws.path}/sessions/${s.id}`)}>
                       <td style={{ fontWeight: 600 }}>{s.candidate_name || "Unknown"}</td>
                       <td><span className={`badge dot ${statusBadgeClass(s.status)}`}>{s.status}</span></td>
                       <td>{fmtDuration(s.duration_sec)}</td>

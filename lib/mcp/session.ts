@@ -2,6 +2,7 @@ import * as z from "zod/v4";
 import { getSessionDetail, ANALYSIS_KINDS } from "../data";
 import { isLiveSession } from "../live";
 import { STAGE_KEYS } from "../response-time";
+import type { McpWorkspace } from "./auth";
 import { sessionUrl } from "./config";
 import { notFound } from "./errors";
 import { candidateName, clip, epochSec, replyStats, round, secondsFrom, speakerOf } from "./shape";
@@ -11,8 +12,8 @@ import { candidateName, clip, epochSec, replyStats, round, secondsFrom, speakerO
 
 export type SessionDetail = NonNullable<Awaited<ReturnType<typeof getSessionDetail>>>;
 
-export async function loadSession(id: string): Promise<SessionDetail> {
-  const detail = await getSessionDetail(id, { media: false });
+export async function loadSession(ws: McpWorkspace, id: string): Promise<SessionDetail> {
+  const detail = await getSessionDetail(ws.id, id, { media: false });
   if (!detail) throw notFound("session", id, "search_sessions");
   return detail;
 }
@@ -50,7 +51,7 @@ export type SessionSummary = z.infer<typeof SessionSummary>;
 type Row = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 
-export function toSessionSummary(d: SessionDetail): SessionSummary {
+export function toSessionSummary(ws: McpWorkspace, d: SessionDetail): SessionSummary {
   const s = d.session as Row;
   const start = d.activity.start ?? epochSec(str(s.started_at));
   const turns = d.transcript as { role: string; interrupted: boolean | null }[];
@@ -88,7 +89,7 @@ export function toSessionSummary(d: SessionDetail): SessionSummary {
       note: clip(n.note, 1000),
       created_at: n.created_at,
     })),
-    url: sessionUrl(String(s.id)),
+    url: sessionUrl(ws.ref, String(s.id)),
   };
 }
 

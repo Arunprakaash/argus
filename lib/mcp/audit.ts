@@ -10,6 +10,7 @@ import type { Principal } from "./auth";
 export type CallRecord = {
   principal: Principal;
   tool: string;
+  workspaceId?: string;
   sessionId?: string;
   ok: boolean;
   ms: number;
@@ -35,6 +36,7 @@ export function recordCall(c: CallRecord): void {
       principal_label: c.principal.label,
       client_id: c.principal.clientId ?? null,
       tool: c.tool,
+      workspace_id: c.workspaceId ?? null,
       session_id: c.sessionId ?? null,
       ok: c.ok,
       ms: Math.round(c.ms),

@@ -3,7 +3,7 @@ import { searchSessionsByMeaning, SemanticSearchDisabledError } from "../../sema
 import { mcpConfig, sessionUrl } from "../config";
 import { defineTool, READ_ONLY } from "../define";
 import { ToolError } from "../errors";
-import { PERMISSIONS } from "../permissions";
+import { PERMISSIONS } from "../../permissions";
 import { limitSchema } from "../schemas";
 import { candidateName, round } from "../shape";
 
@@ -15,6 +15,7 @@ export default defineTool({
     "(e.g. 'candidate asked about salary', 'agent repeated a question'). Ranks whole sessions by similarity; " +
     "open one with get_transcript to find the moment.",
   permission: PERMISSIONS.transcriptsRead,
+  scope: "workspace",
   annotations: READ_ONLY,
   input: z.strictObject({
     query: z.string().trim().min(3).max(300).describe("What the conversation is about, in plain words"),
@@ -32,9 +33,9 @@ export default defineTool({
       }),
     ),
   }),
-  async run({ query, limit }) {
+  async run({ query, limit }, { ws }) {
     try {
-      const hits = await searchSessionsByMeaning(query, limit);
+      const hits = await searchSessionsByMeaning(ws.id, query, limit);
       return {
         summary: hits.length ? `${hits.length} sessions talk about this, closest first.` : "No session is close to that. Try other words.",
         data: {
@@ -44,7 +45,7 @@ export default defineTool({
             status: h.status,
             started_at: h.started_at,
             similarity: round(h.similarity, 3) ?? 0,
-            url: sessionUrl(h.id),
+            url: sessionUrl(ws.ref, h.id),
           })),
         },
       };

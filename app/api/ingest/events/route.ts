@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { verifyIngestAuth } from "@/lib/auth";
+import { ingestWorkspace } from "@/lib/auth";
 import { ingestBatch } from "@/lib/schema";
 import { processBatch } from "@/lib/ingest";
 import { db } from "@/lib/db";
@@ -9,9 +9,8 @@ export const dynamic = "force-dynamic";
 
 // Receives batched native LiveKit events from the agent observer SDK.
 export async function POST(req: Request) {
-  if (!verifyIngestAuth(req)) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
+  const ws = await ingestWorkspace(req);
+  if (!ws) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
   let body: unknown;
   try {
@@ -39,7 +38,7 @@ export async function POST(req: Request) {
   try {
     const results = [];
     for (const group of byRoom.values()) {
-      results.push(await processBatch(db(), group));
+      results.push(await processBatch(db(), ws, group));
     }
     return NextResponse.json({ ok: true, results });
   } catch (err) {

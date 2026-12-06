@@ -1,23 +1,21 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { RecordingNotFoundError, signInterviewRecording } from "@/lib/interview-recording";
-import { supabaseServer } from "@/lib/supabase-server";
+import { callerForSession, isDenied } from "@/lib/api-auth";
+import { PERMISSIONS } from "@/lib/permissions";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
-  const supabase = await supabaseServer();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-
+export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
+  const caller = await callerForSession(req, id, PERMISSIONS.transcriptsRead);
+  if (isDenied(caller)) return caller;
   const { data: session, error } = await db()
     .from("sessions")
     .select("metadata")
     .eq("id", id)
+    .eq("workspace_id", caller.workspaceId)
     .maybeSingle();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

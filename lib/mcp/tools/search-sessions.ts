@@ -2,7 +2,7 @@ import * as z from "zod/v4";
 import { listSessions } from "../../data";
 import { mcpConfig, sessionUrl } from "../config";
 import { defineTool, READ_ONLY } from "../define";
-import { PERMISSIONS } from "../permissions";
+import { PERMISSIONS } from "../../permissions";
 import { Cursor, cursor, limitSchema, NextCursor, Period, Status, Tz } from "../schemas";
 import { candidateName, sessionResourceUri } from "../shape";
 
@@ -15,6 +15,7 @@ export default defineTool({
     "Find interview sessions by candidate or room name, status, time window, or whether they have flags. " +
     "Newest first. Use a returned id with get_session, get_transcript or get_timeline.",
   permission: PERMISSIONS.sessionsRead,
+  scope: "workspace",
   annotations: READ_ONLY,
   input: z.strictObject({
     query: z.string().trim().max(100).optional().describe("Part of the candidate or room name"),
@@ -46,9 +47,9 @@ export default defineTool({
     ),
     next_cursor: NextCursor,
   }),
-  async run(args) {
+  async run(args, { ws }) {
     const offset = cursor.decode(args.cursor);
-    const { sessions, total } = await listSessions({
+    const { sessions, total } = await listSessions(ws.id, {
       q: args.query,
       status: args.status,
       period: args.period,
@@ -76,7 +77,7 @@ export default defineTool({
           duration_sec: s.duration_sec,
           flag_count: s.flag_count,
           note_count: s.note_count,
-          url: sessionUrl(s.id),
+          url: sessionUrl(ws.ref, s.id),
         })),
         next_cursor: cursor.next(offset, args.limit, total),
       },

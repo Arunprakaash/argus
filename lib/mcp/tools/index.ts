@@ -7,11 +7,13 @@ import getTimeline from "./get-timeline";
 import getResponseTimeStats from "./get-response-time-stats";
 import getOverview from "./get-overview";
 import listFlags from "./list-flags";
+import listWorkspaces from "./list-workspaces";
 
-export { searchSessions, searchByMeaning, getSession, getTranscript, getTimeline, getResponseTimeStats, getOverview, listFlags };
+export { listWorkspaces, searchSessions, searchByMeaning, getSession, getTranscript, getTimeline, getResponseTimeStats, getOverview, listFlags };
 
 /** tools/list order (the spec asks for a deterministic order). */
 export const TOOLS: Tool[] = [
+  listWorkspaces,
   searchSessions,
   searchByMeaning,
   getSession,

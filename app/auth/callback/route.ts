@@ -11,6 +11,12 @@ export async function GET(req: Request) {
   const code = url.searchParams.get("code");
   const next = safeNextPath(url.searchParams.get("next"));
 
+  // Sign-in refused (e.g. the invite-only hook rejected a new Google account).
+  const refused = url.searchParams.get("error_description") ?? url.searchParams.get("error");
+  if (refused) {
+    return NextResponse.redirect(new URL(`/login?error=${encodeURIComponent(refused)}`, url.origin));
+  }
+
   if (code) {
     const supabase = await supabaseServer();
     const { error } = await supabase.auth.exchangeCodeForSession(code);

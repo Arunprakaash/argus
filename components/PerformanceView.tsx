@@ -6,6 +6,7 @@ import type { ResponseTimeStats } from "@/lib/data";
 import { STAGES, fmtSec, latencyLevel, SLOW_SEC } from "@/lib/response-time";
 import { useChartTip, InfoTip } from "./ChartTip";
 import { displayName } from "@/lib/format";
+import { useWorkspace } from "./workspace-context";
 
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -152,6 +153,7 @@ const niceName = (n: string | null) => displayName(n) ?? "Unknown";
 
 /* ── Slowest sessions: median dot, line out to the slowest reply, shared scale with the slow mark ── */
 function Slowest({ worst }: { worst: ResponseTimeStats["worst"] }) {
+  const wsPath = useWorkspace().path;
   const tip = useChartTip();
   const rows = worst.slice(0, 6);
   const top = Math.max(SLOW_SEC + 1, Math.ceil(Math.max(...rows.map((w) => w.max))));
@@ -170,7 +172,7 @@ function Slowest({ worst }: { worst: ResponseTimeStats["worst"] }) {
       {rows.map((w) => (
         <Link
           key={w.id}
-          href={`/dashboard/sessions/${w.id}?tab=response-time`}
+          href={`${wsPath}/sessions/${w.id}?tab=response-time`}
           prefetch={false}
           className="pf-row"
           onMouseMove={(e) => tip.show(e, {

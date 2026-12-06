@@ -47,5 +47,6 @@ export const mcpConfig = {
   },
 } as const;
 
-export const sessionUrl = (id: string, tab?: string) =>
-  `${env.appUrl()}/dashboard/sessions/${id}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`;
+/** Dashboard link to a session; `wsRef` is "org/workspace". */
+export const sessionUrl = (wsRef: string, id: string, tab?: string) =>
+  `${env.appUrl()}/${wsRef}/sessions/${id}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`;
