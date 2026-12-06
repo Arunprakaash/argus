@@ -40,7 +40,7 @@ export default async function AnalyticsPage({
           </div>
         </div>
       </div>
-      <p className="sub">How the interview agent is doing.</p>
+      <p className="sub">How the agent is doing.</p>
 
       <h2 className="an-h">Response time</h2>
 

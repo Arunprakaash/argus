@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import Select from "@/components/Select";
 import Switch from "@/components/Switch";
 import { PlusIcon, TrashIcon } from "@/components/icons";
-import { PRESET_NAMES, PRESET_SUMMARIES, PRESETS, PROFILE_LIMITS, type AgentProfile, type PresetId } from "@/lib/agent-profile";
+import { PRESET_NAMES, PRESET_SUMMARIES, PRESETS, PROFILE_LIMITS, type AgentProfile, type PresetId, type Terms } from "@/lib/agent-profile";
 import { DEFAULT_RECORDING_FIELD, DEFAULT_RECORDING_REGION, type RecordingSourceView } from "@/lib/recording-source";
 import { postJson, type Status } from "../integrations/integration-ui";
 
@@ -20,6 +20,7 @@ type Form = {
   intro: string;
   correct: string;
   issues: { category: string; description: string }[];
+  terms: Terms;
 };
 
 function toForm(p: AgentProfile): Form {
@@ -31,6 +32,7 @@ function toForm(p: AgentProfile): Form {
     intro: p.review.intro,
     correct: p.review.correct.join("\n"),
     issues: p.review.issues.map((i) => ({ ...i })),
+    terms: { ...p.terms },
   };
 }
 
@@ -47,8 +49,19 @@ function toProfile(f: Form): AgentProfile {
       correct: f.correct.split("\n").map((l) => l.trim()).filter(Boolean),
       issues: f.issues.filter((i) => i.category.trim() || i.description.trim()).map((i) => ({ category: i.category.trim(), description: i.description })),
     },
+    terms: {
+      person: f.terms.person.trim().toLowerCase(),
+      conversation: f.terms.conversation.trim().toLowerCase(),
+      agent: f.terms.agent.trim().toLowerCase(),
+    },
   };
 }
+
+const TERM_FIELDS: { key: keyof Terms; label: string; hint: string }[] = [
+  { key: "person", label: "Person on the call", hint: "e.g. candidate, caller, customer" },
+  { key: "conversation", label: "One session", hint: "e.g. interview, call" },
+  { key: "agent", label: "The agent, in AI checks", hint: "e.g. interviewer, agent" },
+];
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -104,6 +117,26 @@ export default function AgentClient({ workspaceId, preset: savedPreset, profile:
               options={(Object.keys(PRESETS) as PresetId[]).map((id) => ({ value: id, label: PRESET_NAMES[id] }))}
               onChange={choosePreset}
             />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Words" sub="What to call the person on the call and the call itself, across the app, alerts and AI checks." edited={edited("terms")}>
+        <div className="card ag-card">
+          <div className="ag-grid2">
+            {TERM_FIELDS.map(({ key, label, hint }) => (
+              <label className="field-group" key={key}>
+                <span className="field-label">{label}</span>
+                <input
+                  className="inp"
+                  value={form.terms[key]}
+                  maxLength={PROFILE_LIMITS.term}
+                  placeholder={base.terms[key]}
+                  onChange={(e) => set({ terms: { ...form.terms, [key]: e.target.value } })}
+                />
+                <span className="field-hint">{hint}</span>
+              </label>
+            ))}
           </div>
         </div>
       </Section>

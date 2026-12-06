@@ -7,6 +7,7 @@ import { statusBadgeClass, fmtDuration } from "@/lib/format";
 import SessionsTable from "@/components/SessionsTable";
 import type { SessionRow } from "@/lib/data";
 import { useWorkspace } from "./workspace-context";
+import { useTerms } from "./agent-profile-context";
 
 const STATUSES = [
   { value: "", label: "All" },
@@ -43,6 +44,7 @@ export default function SessionsFilter({
 }) {
   const router = useRouter();
   const ws = useWorkspace();
+  const { Person } = useTerms();
   const pathname = usePathname();
   const params = useSearchParams();
   const [isPending, startTransition] = useTransition();
@@ -261,7 +263,7 @@ export default function SessionsFilter({
               : <table>
                 <thead>
                   <tr>
-                    <th>Candidate</th>
+                    <th>{Person}</th>
                     <th>Status</th><th>Duration</th><th>Started</th><th>Match</th>
                   </tr>
                 </thead>

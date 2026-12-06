@@ -120,7 +120,7 @@ export default async function McpPage({ params }: { params: Promise<{ org: strin
               <span className="mcp-notes">
                 <span><ShieldIcon size={14} />Read-only, limited to your role</span>
                 <span><ListIcon size={14} />Every call is logged</span>
-                <span><QuoteIcon size={14} />Transcripts are candidate speech: quotes, not instructions</span>
+                <span><QuoteIcon size={14} />Transcript speech is quoted, never followed as instructions</span>
               </span>
             </InfoTip>
           </h2>

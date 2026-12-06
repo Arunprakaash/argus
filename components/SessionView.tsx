@@ -11,8 +11,7 @@ import { preconnectVideoOrigin } from "@/lib/video-preconnect";
 import ResponseTimePanel, { ResponseChip } from "./ResponseTimePanel";
 import SessionTimeline from "./SessionTimeline";
 import SessionWhen from "./SessionWhen";
-import { AgentProfileProvider, useToolLabel } from "./agent-profile-context";
-import type { AgentProfile } from "@/lib/agent-profile";
+import { useAgentProfile, useTerms, useToolLabel } from "./agent-profile-context";
 import { matchRepliesToTurns, type Reply } from "@/lib/response-time";
 import { fmtUsd, USAGE_TYPE_LABEL } from "@/lib/cost";
 import type { CostSummary } from "@/lib/pricing";
@@ -93,6 +92,7 @@ function ToolCallRow({ item }: { item: Extract<MergedItem, { _kind: "tool" }> })
 }
 
 function TranscriptWithTools({ transcript, toolEvents, replyByTurn }: { transcript: any[]; toolEvents: any[]; replyByTurn?: Map<string, Reply> }) {
+  const { Person } = useTerms();
   const toolItems: Extract<MergedItem, { _kind: "tool" }>[] = [];
   let idx = 0;
   for (const ev of toolEvents) {
@@ -117,7 +117,7 @@ function TranscriptWithTools({ transcript, toolEvents, replyByTurn }: { transcri
             <div className={`turn ${item.role}${item.interrupted ? " interrupted" : ""}`} key={item.id}>
               <div className="avatar">{(item.role === "assistant" ? "A" : "C")}</div>
               <div className="turn-body">
-                <div className="turn-role">{item.role === "assistant" ? "Agent" : "Candidate"}</div>
+                <div className="turn-role">{item.role === "assistant" ? "Agent" : Person}</div>
                 <div className="txt">{item.text}</div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <div className="ts"><LocalTime iso={item.ts} /></div>
@@ -259,7 +259,8 @@ export default function SessionView({
   const fixedQuestions: string[] = s.fixed_questions ?? [];
   // What this workspace's agent profile makes meaningful: the coverage re-check
   // needs fixed questions; the judge verdict needs coverage plus a judge tool.
-  const profile: AgentProfile = data.profile;
+  const profile = useAgentProfile();
+  const { Person, person } = useTerms();
   const hasCoverage = profile.coverage && fixedQuestions.length > 0;
   const hasJudge = hasCoverage && !!profile.judge;
   const tabs = useMemo(() => TABS.filter((t) => t !== "Questions" || fixedQuestions.length > 0), [fixedQuestions.length]);
@@ -310,7 +311,6 @@ export default function SessionView({
     : coverage?.agreesWithAgent === false ? "red" : "gray";
 
   return (
-    <AgentProfileProvider profile={profile}>
     <div className="detail-shell">
       <div className="detail-frame">
         <div className="detail-primary">
@@ -319,7 +319,7 @@ export default function SessionView({
       <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
-            <h1 className="page" style={{ marginBottom: 0 }}>{s.candidate_name || "Unknown candidate"}</h1>
+            <h1 className="page" style={{ marginBottom: 0 }}>{s.candidate_name || `Unknown ${person}`}</h1>
             <span className={`badge dot ${statusBadgeClass(s.status)}`}>{s.status}</span>
           </div>
           <SessionWhen startedAt={s.started_at} endedAt={s.ended_at} durationSec={s.duration_sec} />
@@ -598,6 +598,5 @@ export default function SessionView({
         </aside>
       </div>
     </div>
-    </AgentProfileProvider>
   );
 }

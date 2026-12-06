@@ -139,7 +139,7 @@ export default async function FunctionsPage({ params }: { params: Promise<{ org:
   return (
     <div className="content">
       <h1 className="page">Functions</h1>
-      <p className="sub">Edge functions that analyse every interview.</p>
+      <p className="sub">Edge functions that analyse every session.</p>
 
       <div className="card fn-card">
         <div className="card-h fn-card-h">
@@ -150,7 +150,7 @@ export default async function FunctionsPage({ params }: { params: Promise<{ org:
         </div>
 
         <div className="fn-flow">
-          <Node icon={<StopIcon size={18} />} title="Interview ends" sub="session closed" />
+          <Node icon={<StopIcon size={18} />} title="Session ends" sub="call closed" />
           <Arrow label="enqueue" />
           <Node icon={<QueueIcon size={18} />} title="Queue" sub={<span className="mono">analysis_jobs</span>} />
           <Arrow label="pg_net · cron 5 min" />

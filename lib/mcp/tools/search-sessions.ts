@@ -12,13 +12,13 @@ export default defineTool({
   name: "search_sessions",
   title: "Search sessions",
   description:
-    "Find interview sessions by candidate or room name, status, time window, or whether they have flags. " +
+    "Find sessions by the name of the person on the call or the room name, status, time window, or whether they have flags. " +
     "Newest first. Use a returned id with get_session, get_transcript or get_timeline.",
   permission: PERMISSIONS.sessionsRead,
   scope: "workspace",
   annotations: READ_ONLY,
   input: z.strictObject({
-    query: z.string().trim().max(100).optional().describe("Part of the candidate or room name"),
+    query: z.string().trim().max(100).optional().describe("Part of the person's name or the room name"),
     status: Status.optional(),
     period: Period.default(mcpConfig.defaultPeriod.sessions),
     from: z.iso.datetime({ offset: true }).optional().describe("Only sessions created at or after this time (overrides period)"),

@@ -5,7 +5,7 @@ import { getSessionDetail } from "@/lib/data";
 import { fmtDuration, fmtDate, titleCase } from "@/lib/format";
 import { fmtUsd } from "@/lib/cost";
 import { fmtClock, fmtSec, latencyLevel, MARKER_NAME, STAGES, type Reply } from "@/lib/response-time";
-import { toolLabel } from "@/lib/agent-profile";
+import { cap, toolLabel } from "@/lib/agent-profile";
 import { replyStats, round } from "@/lib/mcp/shape";
 import { noteText } from "@/lib/notes";
 import * as XLSX from "xlsx";
@@ -34,14 +34,15 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const missing: string[] = coverage?.missing ?? [];
   const fixedQ: string[] = s.fixed_questions ?? [];
   const hasCoverage = data.profile.coverage && fixedQ.length > 0;
-  const hasJudge = !!data.profile.judge;
+  const hasJudge = hasCoverage && !!data.profile.judge;
+  const Person = cap(data.profile.terms.person);
 
   const wb = XLSX.utils.book_new();
 
   // ── Sheet: Summary ────────────────────────────────────────────
   const summaryRows = [
     ["Field", "Value"],
-    ["Candidate", s.candidate_name ?? ""],
+    [Person, s.candidate_name ?? ""],
     ["Room", s.room_name],
     ["Agent", s.agent_name ?? ""],
     ["Interview Type", s.interview_type ?? ""],
@@ -90,7 +91,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
   // ── Sheet: Response times (one row per agent reply) ─────────────
   if (replies.length) {
-    const rRows: (string | number)[][] = [["Reply", "At", "Total (s)", ...STAGES.map((st) => `${st.short} (s)`), "Level", "Tool Calls", "Candidate Said", "Agent Said"]];
+    const rRows: (string | number)[][] = [["Reply", "At", "Total (s)", ...STAGES.map((st) => `${st.short} (s)`), "Level", "Tool Calls", `${Person} Said`, "Agent Said"]];
     for (const r of replies) {
       rRows.push([
         r.n, sinceStart(r.at), round(r.e2e) ?? "", ...STAGES.map((st) => round(r[st.key]) ?? ""),
@@ -126,7 +127,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   // ── Sheet: Transcript ─────────────────────────────────────────
   const txRows = [["Turn", "Timestamp", "Role", "Speaker", "Message"]];
   data.transcript.forEach((t: any, i: number) => {
-    const speaker = t.role === "assistant" ? (s.agent_name ?? "Agent") : (s.candidate_name ?? "Candidate");
+    const speaker = t.role === "assistant" ? (s.agent_name ?? "Agent") : (s.candidate_name ?? Person);
     const time = t.ts && s.started_at
       ? `${Math.round((new Date(t.ts).getTime() - new Date(s.started_at).getTime()) / 1000)}s`
       : t.ts ?? "";

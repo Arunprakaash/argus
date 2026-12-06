@@ -34,7 +34,7 @@ export default defineTool({
         type: z.string(),
         ts: z.string().nullable(),
         t: z.number().nullable().describe("Seconds from session start"),
-        detail: z.string().optional().describe("Tool arguments; needs transcripts:read; may quote the candidate"),
+        detail: z.string().optional().describe("Tool arguments; needs transcripts:read; may quote the person on the call"),
         url: z.string(),
       }),
     ),

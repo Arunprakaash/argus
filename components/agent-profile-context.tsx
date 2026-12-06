@@ -1,10 +1,10 @@
 "use client";
 
 import { createContext, useContext } from "react";
-import { resolveAgentProfile, toolLabel, type AgentProfile } from "@/lib/agent-profile";
+import { cap, resolveAgentProfile, toolLabel, type AgentProfile } from "@/lib/agent-profile";
 
-// The session's workspace agent profile, for components deep in the session view
-// (tool labels in the transcript, replay, timeline and response-time panels).
+// The workspace's agent profile, provided once by the workspace layout: tool labels,
+// and the words for the person on the call and the call itself.
 const AgentProfileContext = createContext<AgentProfile>(resolveAgentProfile(null));
 
 export function AgentProfileProvider({ profile, children }: { profile: AgentProfile; children: React.ReactNode }) {
@@ -17,4 +17,10 @@ export const useAgentProfile = () => useContext(AgentProfileContext);
 export function useToolLabel(): (name: string) => string {
   const profile = useAgentProfile();
   return (name) => toolLabel(profile, name);
+}
+
+/** This workspace's words, capitalised for labels: { Person: "Candidate", Conversation: "Interview" }. */
+export function useTerms() {
+  const { terms } = useAgentProfile();
+  return { ...terms, Person: cap(terms.person), Conversation: cap(terms.conversation) };
 }

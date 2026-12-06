@@ -8,6 +8,7 @@ import { statusBadgeClass, fmtDuration, titleCase } from "@/lib/format";
 import type { SessionRow } from "@/lib/data";
 import { PAGE_SIZE } from "@/lib/data";
 import { useWorkspace } from "./workspace-context";
+import { useTerms } from "./agent-profile-context";
 
 
 export default function SessionsTable({
@@ -23,6 +24,7 @@ export default function SessionsTable({
 }) {
   const router = useRouter();
   const params = useSearchParams();
+  const { Person } = useTerms();
   const ws = useWorkspace();
   const sessionHref = (id: string) => `${ws.path}/sessions/${id}`;
   const from = (page - 1) * PAGE_SIZE + 1;
@@ -62,7 +64,7 @@ export default function SessionsTable({
         <table>
           <thead>
             <tr>
-              <th>Candidate</th>
+              <th>{Person}</th>
               <th>Status</th>
               <th>Completion</th>
               <th>Duration</th>
@@ -73,7 +75,7 @@ export default function SessionsTable({
           </thead>
           <tbody>
             {sessions.length === 0 && (
-              <tr><td colSpan={7}><div className="empty">No sessions yet. Run an interview to see it here.</div></td></tr>
+              <tr><td colSpan={7}><div className="empty">No sessions yet. They show up here once your agent sends its first call.</div></td></tr>
             )}
             {sessions.map((s, i) => (
               <tr

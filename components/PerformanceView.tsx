@@ -7,6 +7,7 @@ import { STAGES, fmtSec, latencyLevel, SLOW_SEC } from "@/lib/response-time";
 import { useChartTip, InfoTip } from "./ChartTip";
 import { displayName } from "@/lib/format";
 import { useWorkspace } from "./workspace-context";
+import { useTerms } from "./agent-profile-context";
 
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -202,11 +203,12 @@ function Slowest({ worst }: { worst: ResponseTimeStats["worst"] }) {
 }
 
 export default function PerformanceView({ stats }: { stats: ResponseTimeStats }) {
+  const { person } = useTerms();
   return (
     <>
       <div className="stats-strip pf-kpis">
         <div className="stat-tile">
-          <div className="st-l">Typical reply <InfoTip>Median time from the candidate finishing speaking to the agent starting to reply.</InfoTip></div>
+          <div className="st-l">Typical reply <InfoTip>Median time from the {person} finishing speaking to the agent starting to reply.</InfoTip></div>
           <div className="st-v">{fmtSec(stats.p50)}</div>
         </div>
         <div className="stat-tile">
@@ -233,7 +235,7 @@ export default function PerformanceView({ stats }: { stats: ResponseTimeStats })
           <div className="card-h">
             <span className="pf-h">Where the time goes
               <InfoTip>
-                Waiting = the agent’s fixed pause to be sure the candidate has finished (endpointing min/max delay).
+                Waiting = the agent’s fixed pause to be sure the {person} has finished (endpointing min/max delay).
                 Model = time to the first word. Voice = time to the first audio. Tools/other = tool calls and retries.
               </InfoTip>
             </span>

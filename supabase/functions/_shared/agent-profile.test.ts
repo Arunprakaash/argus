@@ -1,7 +1,7 @@
 // The Sia preset must reproduce the review prompt Argus used before profiles
 // existed, word for word. Run: deno test supabase/functions/_shared/
 import { assertEquals } from "jsr:@std/assert@1";
-import { completionSucceeded, flagTypeFor, issueDetectionPrompt, judgeFoundMissing, PRESETS, resolveAgentProfile, validateStoredProfile } from "./agent-profile.ts";
+import { completionSucceeded, coveragePrompt, flagTypeFor, issueDetectionPrompt, judgeFoundMissing, PRESETS, resolveAgentProfile, validateStoredProfile } from "./agent-profile.ts";
 
 const SIA_SYSTEM_BEFORE_PROFILES = `You are a strict QA reviewer auditing a transcript from SIA (Structured Interview Agent), an AI-powered voice interviewer.
 
@@ -82,4 +82,30 @@ Deno.test("saving rejects bad input", () => {
   assertEquals(bad({ ...PRESETS.generic, tools: { "bad name": { label: "x" } } }), false);
   assertEquals(bad({ ...PRESETS.generic, tools: { ok: { label: "x", flag: "Not Snake" } } }), false);
   assertEquals(bad({ ...PRESETS.generic, review: { ...PRESETS.generic.review, issues: [] } }), false);
+});
+
+// The coverage prompt Argus used before profiles had words: Sia's must not change.
+const SIA_COVERAGE_BEFORE = `You are verifying whether a specific interview question was asked during an interview.
+Given all messages spoken by the interviewer and ONE target question, answer whether
+the interviewer asked that question (or a clear paraphrase of it).
+
+Rules:
+- Paraphrasing, reordering words, or natural conversational rephrasing all count as asked.
+- If the question was clearly raised at any point, return asked: true.
+- Only return asked: false if the question topic was never raised at all.`;
+
+Deno.test("Sia coverage prompt is unchanged; generic reads as a call", () => {
+  const sia = coveragePrompt(PRESETS.sia, "Why this role?", "[1] Hi");
+  assertEquals(sia.system, SIA_COVERAGE_BEFORE);
+  assertEquals(sia.user, "Target question: Why this role?\n\nInterviewer messages:\n[1] Hi");
+  const gen = coveragePrompt(PRESETS.generic, "Q", "[1] Hi");
+  assertEquals(gen.system.startsWith("You are verifying whether a specific call question was asked during a call."), true);
+  assertEquals(gen.user, "Target question: Q\n\nAgent messages:\n[1] Hi");
+});
+
+Deno.test("words are validated and lower-cased", () => {
+  const ok = validateStoredProfile({ preset: "generic", profile: { ...PRESETS.generic, terms: { person: "Customer", conversation: "support call", agent: "agent" } } });
+  if (!ok.ok) throw new Error(ok.error);
+  assertEquals(resolveAgentProfile(ok.stored).terms.person, "customer");
+  assertEquals(validateStoredProfile({ preset: "generic", profile: { ...PRESETS.generic, terms: { person: "", conversation: "call", agent: "agent" } } }).ok, false);
 });

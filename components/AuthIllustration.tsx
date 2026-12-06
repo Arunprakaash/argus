@@ -1,6 +1,6 @@
 import ArgusMark from "./ArgusMark";
 
-// The sign-in pages' illustration: a live interview between a candidate and
+// The sign-in pages' illustration: a live call between a person and
 // the agent, with Argus on the corner noting a reply time and a flag.
 // Colours come from the .auth-ill rules in app/globals.css.
 
@@ -31,7 +31,7 @@ export default function AuthIllustration() {
       className="auth-ill"
       viewBox="0 0 440 340"
       role="img"
-      aria-label="A live interview between a candidate and the AI agent. Argus notes a reply in 1.2 seconds and flags a skipped question."
+      aria-label="A live call between a person and an AI agent. Argus notes a reply in 1.2 seconds and flags a skipped question."
     >
       <defs>
         <filter id="auth-ill-shadow" x="-20%" y="-20%" width="140%" height="160%">

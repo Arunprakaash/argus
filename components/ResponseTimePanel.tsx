@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useToolLabel } from "./agent-profile-context";
+import { useToolLabel, useTerms } from "./agent-profile-context";
 import { STAGES, latencyLevel, quantile, fmtSec, fmtClock, SLOW_SEC, type Reply } from "@/lib/response-time";
 import { useChartTip, InfoTip } from "./ChartTip";
 
@@ -64,6 +64,7 @@ type Order = "time" | "slowest";
 
 export default function ResponseTimePanel({ replies, start }: { replies: Reply[]; start?: number }) {
   const toolLabel = useToolLabel();
+  const { person, Person } = useTerms();
   const tip = useChartTip();
   const [open, setOpen] = useState<number | null>(null);
   const [order, setOrder] = useState<Order>("time");
@@ -101,7 +102,7 @@ export default function ResponseTimePanel({ replies, start }: { replies: Reply[]
   return (
     <div className="rt-panel">
       <div className="verdict-strip rt-strip">
-        <div className="vtile"><div className="vt-l">Typical reply <InfoTip>Median time from the candidate finishing speaking to the agent replying. About {fmtSec(stats.waitAvg)} of each reply is the agent’s fixed pause to be sure the candidate has finished.</InfoTip></div><div className="vt-v">{fmtSec(stats.p50)}</div></div>
+        <div className="vtile"><div className="vt-l">Typical reply <InfoTip>Median time from the {person} finishing speaking to the agent replying. About {fmtSec(stats.waitAvg)} of each reply is the agent’s fixed pause to be sure the candidate has finished.</InfoTip></div><div className="vt-v">{fmtSec(stats.p50)}</div></div>
         <div className="vtile"><div className="vt-l">Slowest reply</div><div className="vt-v">{fmtSec(stats.max)}</div></div>
         <div className="vtile"><div className="vt-l">{SLOW_SEC} s or slower</div><div className="vt-v">{stats.slow} of {replies.length}</div></div>
         <div className="vtile"><div className="vt-l">Waited on a tool call</div><div className="vt-v">{stats.withTools} of {replies.length}</div></div>
@@ -167,7 +168,7 @@ export default function ResponseTimePanel({ replies, start }: { replies: Reply[]
                   </button>
                   {isOpen && (
                     <div className="rt-wf-detail">
-                      <div><span className="rt-who">Candidate</span>{r.userText ? `…${r.userText}` : "—"}</div>
+                      <div><span className="rt-who">{Person}</span>{r.userText ? `…${r.userText}` : "—"}</div>
                       <div><span className="rt-who">Agent</span>{r.text || "—"}</div>
                       <div className="rt-wf-nums">
                         {STAGES.map((s) => (

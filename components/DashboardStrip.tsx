@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import type { CostSummary } from "@/lib/pricing";
 import { fmtUsd, USAGE_TYPE_LABEL } from "@/lib/cost";
+import { useTerms } from "./agent-profile-context";
 
 function InfoIcon() {
   return (
@@ -57,6 +58,7 @@ export default function DashboardStrip({
   avgDuration: string; cost: CostSummary;
   responseP50?: number | null; responseP90?: number | null; responseHref: string;
 }) {
+  const { person } = useTerms();
   return (
     <div className="stats-strip" style={{ marginBottom: 18 }}>
       <div className="stat-tile"><Label>Total</Label><div className="st-v">{total}</div></div>
@@ -70,7 +72,7 @@ export default function DashboardStrip({
         {cost.unpriced.length > 0 && <div className="st-s">Excludes {cost.unpriced.length} unpriced model{cost.unpriced.length > 1 ? "s" : ""}</div>}
       </div>
       <Link className="stat-tile stat-link" href={responseHref}>
-        <Label tip="Median time from the candidate finishing speaking to the agent replying. Click for Analytics." tipAlign="end">Response time</Label>
+        <Label tip={`Median time from the ${person} finishing speaking to the agent replying. Click for Analytics.`} tipAlign="end">Response time</Label>
         <div className="st-v">{responseP50 != null ? `${responseP50.toFixed(1)} s` : "—"}</div>
         {responseP90 != null && <div className="st-s">Slowest 10%: {responseP90.toFixed(1)} s</div>}
       </Link>

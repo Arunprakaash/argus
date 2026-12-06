@@ -12,7 +12,7 @@ export default defineTool({
   title: "Search transcripts by meaning",
   description:
     "Find sessions whose conversation is about something, even when the words differ " +
-    "(e.g. 'candidate asked about salary', 'agent repeated a question'). Ranks whole sessions by similarity; " +
+    "(e.g. 'caller asked about pricing', 'agent repeated a question'). Ranks whole sessions by similarity; " +
     "open one with get_transcript to find the moment.",
   permission: PERMISSIONS.transcriptsRead,
   scope: "workspace",

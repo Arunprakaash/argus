@@ -7,10 +7,10 @@ export type NotifyOn = {
 
 /** Alert events, in display order. `label` is the row name; `detail` is the tooltip. */
 export const NOTIFY_EVENTS: { key: keyof NotifyOn; label: string; detail: string }[] = [
-  { key: "issues", label: "Issues found", detail: "Issue detection found a problem in the interview" },
+  { key: "issues", label: "Issues found", detail: "Issue detection found a problem in the session" },
   { key: "judge_disagree", label: "Judge disagrees", detail: "The coverage re-check disagrees with the agent" },
-  { key: "abandoned", label: "Not completed", detail: "Interview abandoned or not completed cleanly" },
-  { key: "proctoring", label: "Proctoring flag", detail: "Vision proctoring flagged the candidate" },
+  { key: "abandoned", label: "Not completed", detail: "Session abandoned or not completed cleanly" },
+  { key: "proctoring", label: "Proctoring flag", detail: "Vision proctoring flagged the person on camera" },
 ];
 
 export const DEFAULT_NOTIFY_ON: NotifyOn = {

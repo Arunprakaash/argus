@@ -6,7 +6,7 @@ const manrope = Manrope({ subsets: ["latin"], display: "swap", variable: "--font
 
 export const metadata = {
   title: "Argus",
-  description: "Argus — the watchful guardian: observability & QA for the LiveKit interview agent.",
+  description: "Argus — the watchful guardian: observability & QA for LiveKit voice agents.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

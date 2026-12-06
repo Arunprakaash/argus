@@ -4,7 +4,7 @@ import { LocalTime } from "@/components/timezone";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { fmtTimecode, titleCase } from "@/lib/format";
 import { flagTypeFor, toolLabel, type AgentProfile } from "@/lib/agent-profile";
-import { useAgentProfile, useToolLabel } from "./agent-profile-context";
+import { useAgentProfile, useToolLabel, useTerms } from "./agent-profile-context";
 import { ResponseChip } from "./ResponseTimePanel";
 import type { Reply } from "@/lib/response-time";
 
@@ -507,7 +507,7 @@ function FlagTimeline({
             aria-valuemin={0}
             aria-valuemax={duration}
             aria-valuenow={playbackSec}
-            aria-label="Interview timeline"
+            aria-label="Session timeline"
             tabIndex={0}
             onClick={seekFromTrack}
             onKeyDown={(e) => {
@@ -628,6 +628,7 @@ export default function TranscriptReplayPanel({
   const merged = useMemo(() => mergeTranscript(transcript, toolEvents), [transcript, toolEvents]);
   const anchor = useMemo(() => anchorMs(startedAt, merged), [startedAt, merged]);
   const profile = useAgentProfile();
+  const { Person, Conversation } = useTerms();
   const timelineMarkers = useMemo(() => buildTimelineMarkers(flags, merged, profile), [flags, merged, profile]);
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -742,7 +743,7 @@ export default function TranscriptReplayPanel({
   return (
     <div className="replay-split">
       <div className="replay-video-col">
-        <div className="replay-video-label">Interview recording</div>
+        <div className="replay-video-label">{Conversation} recording</div>
         <div className="replay-video-shell" ref={shellRef}>
           <div className="replay-video-stage">
             <video
@@ -806,7 +807,7 @@ export default function TranscriptReplayPanel({
                 >
                   <div className="avatar">{(item.role === "assistant" ? "A" : "C")}</div>
                   <div className="turn-body">
-                    <div className="turn-role">{item.role === "assistant" ? "Agent" : "Candidate"}</div>
+                    <div className="turn-role">{item.role === "assistant" ? "Agent" : Person}</div>
                     <div className="txt">{item.text}</div>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                       <div className="ts"><LocalTime iso={item.ts} /></div>

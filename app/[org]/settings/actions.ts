@@ -99,7 +99,7 @@ export async function deleteOrg(orgId: string, confirmSlug: string): Promise<Act
   const envWs = await envCredentialsWorkspace();
   if (envWs) {
     const { data } = await db().from("workspaces").select("id").eq("org_id", orgId).eq("id", envWs).maybeSingle();
-    if (data) return fail("This organization receives the deployment's own interview data (INGEST_API_KEY / LiveKit webhook). Point that at another workspace first.");
+    if (data) return fail("This organization receives the deployment's own call data (INGEST_API_KEY / LiveKit webhook). Point that at another workspace first.");
   }
   const { error } = await db().from("organizations").delete().eq("id", orgId);
   if (error) return fail(dbError(error));
@@ -282,7 +282,7 @@ export async function deleteWorkspace(orgId: string, workspaceId: string, confir
   if (!ws) return fail("Workspace not found.");
   if (confirmSlug.trim() !== ws.slug) return fail(`Type ${ws.slug} to confirm.`);
   if ((await envCredentialsWorkspace()) === workspaceId) {
-    return fail("This workspace receives the deployment's own interview data (INGEST_API_KEY / LiveKit webhook), so it can't be deleted.");
+    return fail("This workspace receives the deployment's own call data (INGEST_API_KEY / LiveKit webhook), so it can't be deleted.");
   }
   const { error } = await sb.from("workspaces").delete().eq("org_id", orgId).eq("id", workspaceId);
   if (error) return fail(dbError(error));

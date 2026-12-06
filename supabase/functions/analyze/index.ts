@@ -1,6 +1,6 @@
 // Supabase Edge Function (Deno) — analysis worker.
 // Invoked on a schedule (pg_cron → net.http_post). Drains the `analysis_jobs`
-// pgmq queue and runs LLM analyses against stored interview data.
+// pgmq queue and runs LLM analyses against stored session data.
 //
 // Secrets (set via the Management API, see DEPLOY.md):
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (auto-provided)
@@ -18,6 +18,7 @@ import OpenAI from "npm:openai@4";
 import {
   AGENT_PROFILE_KEY,
   issueDetectionPrompt,
+  coveragePrompt,
   judgeFoundMissing,
   resolveAgentProfile,
   type AgentProfile,
@@ -73,29 +74,18 @@ async function askJson<T>(model: string, system: string, user: string): Promise<
   return JSON.parse(text) as T;
 }
 
-// Port of judge/question_coverage.yaml — one target question at a time.
-const COVERAGE_SYSTEM = `You are verifying whether a specific interview question was asked during an interview.
-Given all messages spoken by the interviewer and ONE target question, answer whether
-the interviewer asked that question (or a clear paraphrase of it).
-
-Rules:
-- Paraphrasing, reordering words, or natural conversational rephrasing all count as asked.
-- If the question was clearly raised at any point, return asked: true.
-- Only return asked: false if the question topic was never raised at all.`;
-
-async function judgeQuestionAsked(question: string, transcript: string): Promise<boolean> {
-  const out = await askJson<{ asked: boolean }>(
-    MODEL,
-    COVERAGE_SYSTEM,
-    `Target question: ${question}\n\nInterviewer messages:\n${transcript}`,
-  );
+// Port of judge/question_coverage.yaml — one target question at a time, in the profile's words.
+async function judgeQuestionAsked(profile: AgentProfile, question: string, agentMessages: string): Promise<boolean> {
+  const { system, user } = coveragePrompt(profile, question, agentMessages);
+  const out = await askJson<{ asked: boolean }>(MODEL, system, user);
   return Boolean(out.asked);
 }
 
 // ── analyses ────────────────────────────────────────────────────────────────────
 type Turn = { role: string; text: string; ts: string };
 
-function interviewerTranscript(turns: Turn[]): string {
+/** Everything the agent said, numbered. */
+function agentMessages(turns: Turn[]): string {
   return turns
     .filter((t) => t.role === "assistant" && t.text.trim())
     .map((t, i) => `[${i + 1}] ${t.text.trim()}`)
@@ -130,11 +120,11 @@ async function runCoverageRecheck(
   turns: Turn[],
   events: Array<{ type: string; payload: any }>,
 ) {
-  const transcript = interviewerTranscript(turns);
+  const transcript = agentMessages(turns);
   // Sequential on purpose: parallel bursts trip per-minute token limits.
   const results: Array<{ q: string; asked: boolean }> = [];
   for (const q of fixedQuestions) {
-    results.push({ q, asked: await judgeQuestionAsked(q, transcript) });
+    results.push({ q, asked: await judgeQuestionAsked(profile, q, transcript) });
   }
   const missing = results.filter((r) => !r.asked).map((r) => r.q);
   const ourMissingDetected = missing.length > 0;
@@ -345,7 +335,7 @@ async function buildAlertContext(sessionId: string, ws: string) {
         lines.push("");
       }
       if (notifyOn.abandoned && completion?.cleanlyCompleted === false) {
-        lines.push(`*Interview not cleanly completed* — reason: ${completion?.reason ?? "unknown"}`);
+        lines.push(`*Not completed cleanly* — reason: ${completion?.reason ?? "unknown"}`);
         lines.push("");
       }
       if (notifyOn.proctoring !== false && proctoringFlags.length > 0) {

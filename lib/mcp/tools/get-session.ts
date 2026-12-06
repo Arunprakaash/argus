@@ -18,11 +18,12 @@ export default defineTool({
   input: z.strictObject({ session_id: SessionId }),
   output: SessionSummary,
   async run({ session_id }, { ws }) {
-    const s = toSessionSummary(ws, await loadSession(ws, session_id));
+    const detail = await loadSession(ws, session_id);
+    const s = toSessionSummary(ws, detail);
     const rt = s.response_time;
     return {
       summary:
-        `${s.candidate ?? "Unknown candidate"}: ${s.status}${s.completion_reason ? ` (${s.completion_reason})` : ""}${s.is_live ? ", live now" : ""}. ` +
+        `${s.candidate ?? `Unknown ${detail.profile.terms.person}`}: ${s.status}${s.completion_reason ? ` (${s.completion_reason})` : ""}${s.is_live ? ", live now" : ""}. ` +
         `${s.flags.length} flag${s.flags.length === 1 ? "" : "s"}; typical reply ${fmtSec(rt.median_sec)}, ${rt.slow} of ${rt.replies} slow.`,
       data: s,
       links: [

@@ -39,7 +39,7 @@ export default async function SessionsPage({
         <h1 className="page" style={{ marginBottom: 0 }}>Sessions</h1>
         <LiveIndicator initial={stats.active} />
       </div>
-      <p className="sub">Every interview the agent has run — transcript, audio, flags and AI analysis.</p>
+      <p className="sub">Every session the agent has run — transcript, audio, flags and AI analysis.</p>
 
       <DashboardStrip
         total={stats.total}

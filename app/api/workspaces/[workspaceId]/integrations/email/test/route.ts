@@ -5,8 +5,8 @@ import { buildAlertLines, sendResendEmail } from "@/lib/notifications";
 
 const SAMPLE: Parameters<typeof buildAlertLines>[0] = {
   sessionId: "00000000-0000-0000-0000-000000000000",
-  candidateName: "Test Candidate",
-  roomName: "interview_test_room",
+  candidateName: "Test Person",
+  roomName: "argus_test_room",
   status: "completed",
   completionReason: null,
   interviewType: "technical",

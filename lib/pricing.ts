@@ -88,7 +88,7 @@ async function fetchCatalog(): Promise<PriceCatalog> {
   });
   const call = await rpc(
     "tools/call",
-    { name: "get_pricing_info", arguments: { context: "Pricing an AI interview agent's per-session usage in its monitoring dashboard", format: "json" } },
+    { name: "get_pricing_info", arguments: { context: "Pricing an AI voice agent's per-session usage in its monitoring dashboard", format: "json" } },
     init.session ?? undefined,
   );
   const raw = JSON.parse(call.result.content[0].text);
