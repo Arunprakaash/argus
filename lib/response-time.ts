@@ -10,11 +10,14 @@
 
 export type StageKey = "eot" | "llm" | "tts" | "other";
 
-export const STAGES: { key: StageKey; label: string; short: string; color: string }[] = [
-  { key: "eot", label: "Waiting for the candidate to finish", short: "Waiting", color: "var(--rt-wait)" },
-  { key: "llm", label: "Model's first word", short: "Model", color: "var(--rt-model)" },
-  { key: "tts", label: "Voice's first audio", short: "Voice", color: "var(--rt-voice)" },
-  { key: "other", label: "Tools & other", short: "Tools/other", color: "var(--rt-other)" },
+/** `color` is a solid swatch (lines, tooltip keys); `fill` paints areas. The
+ *  endpointing wait is a fixed pause, so it is a hatched neutral and the
+ *  stages the agent actually spends time on carry the hues. */
+export const STAGES: { key: StageKey; label: string; short: string; color: string; fill: string }[] = [
+  { key: "eot", label: "Waiting for the candidate to finish (fixed pause)", short: "Waiting", color: "var(--rt-wait)", fill: "var(--rt-wait-fill)" },
+  { key: "llm", label: "Model's first word", short: "Model", color: "var(--rt-model)", fill: "var(--rt-model)" },
+  { key: "tts", label: "Voice's first audio", short: "Voice", color: "var(--rt-voice)", fill: "var(--rt-voice)" },
+  { key: "other", label: "Tools & other", short: "Tools/other", color: "var(--rt-other)", fill: "var(--rt-other)" },
 ];
 
 /** LiveKit's own console marks ≥ 1 s red; for this agent 3 s / 5 s separate the outliers. */

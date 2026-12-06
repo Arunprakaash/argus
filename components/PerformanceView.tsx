@@ -121,7 +121,7 @@ function Breakdown({ stats }: { stats: ResponseTimeStats }) {
             return (
               <span
                 key={s.key}
-                style={{ width: `${pct}%`, background: s.color }}
+                style={{ width: `${pct}%`, background: s.fill }}
                 onPointerMove={(ev) => tip.show(ev, {
                   title: s.label,
                   rows: [{ label: "Average", value: fmtSec(v, 2) }, { label: "Share", value: `${Math.round(pct)}%` }],
@@ -136,7 +136,7 @@ function Breakdown({ stats }: { stats: ResponseTimeStats }) {
       <div className="pf-bd-keys">
         {STAGES.map((s) => (
           <div key={s.key} className={r[s.key] < 0.05 ? "dim" : ""}>
-            <i style={{ background: s.color }} />
+            <i style={{ background: s.fill }} />
             <span>{s.short}</span>
             <b>{fmtSec(r[s.key])}</b>
           </div>

@@ -553,7 +553,7 @@ export default function SessionView({
         )}
 
         {/* ── Response time ──────────────────────────────────── */}
-        {tab === "Response time" && <ResponseTimePanel replies={replies} />}
+        {tab === "Response time" && <ResponseTimePanel replies={replies} start={data.activity?.start} />}
 
         {/* ── Timeline ───────────────────────────────────────── */}
         {tab === "Timeline" && (
