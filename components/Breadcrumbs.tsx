@@ -4,31 +4,31 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useBreadcrumbTail } from "./breadcrumb-context";
 
+/** Top-level sections by path prefix; anything else is Sessions. */
+const SECTIONS = [
+  { prefix: "/dashboard/analytics", label: "Analytics" },
+  { prefix: "/dashboard/integrations", label: "Integrations" },
+  { prefix: "/dashboard/mcp", label: "MCP" },
+  { prefix: "/dashboard/functions", label: "Functions" },
+];
+
 export default function Breadcrumbs() {
   const path = usePathname();
   const { tail } = useBreadcrumbTail();
-  const onSessionDetail = /^\/dashboard\/sessions\/.+/.test(path);
-  const onIntegrations = path.startsWith("/dashboard/integrations");
-  const onFunctions = path.startsWith("/dashboard/functions");
-  const onAnalytics = path.startsWith("/dashboard/analytics");
 
+  if (/^\/dashboard\/sessions\/.+/.test(path)) {
+    return (
+      <div className="crumb">
+        <Link href="/dashboard">Sessions</Link>
+        <span className="sep">/</span>
+        <b>{tail || "Session"}</b>
+      </div>
+    );
+  }
+  const section = SECTIONS.find((s) => path.startsWith(s.prefix));
   return (
     <div className="crumb">
-      {onSessionDetail ? (
-        <>
-          <Link href="/dashboard">Sessions</Link>
-          <span className="sep">/</span>
-          <b>{tail || "Session"}</b>
-        </>
-      ) : onIntegrations ? (
-        <b>Integrations</b>
-      ) : onFunctions ? (
-        <b>Functions</b>
-      ) : onAnalytics ? (
-        <b>Analytics</b>
-      ) : (
-        <b>Sessions</b>
-      )}
+      <b>{section?.label ?? "Sessions"}</b>
     </div>
   );
 }

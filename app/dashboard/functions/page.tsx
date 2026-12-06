@@ -4,38 +4,35 @@ import { getRequestTimeZone } from "@/lib/tz-server";
 
 export const dynamic = "force-dynamic";
 
+const ANALYSES = [
+  { kind: "coverage_recheck", label: "Coverage re-check" },
+  { kind: "issue_detection", label: "Issue detection" },
+  { kind: "completion", label: "Completion check" },
+];
+
+/** Exact counts (head requests), so totals aren't capped by the API's row limit. */
 async function getFunctionStats() {
   const supabase = db();
-  const [last, counts, errors] = await Promise.all([
-    supabase
-      .from("analyses")
-      .select("created_at")
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .single(),
-    supabase
-      .from("analyses")
-      .select("kind, status"),
-    supabase
-      .from("analyses")
-      .select("id", { count: "exact", head: true })
-      .eq("status", "error"),
+  const count = async (filter: { kind?: string; status?: string }) => {
+    let q = supabase.from("analyses").select("id", { count: "exact", head: true });
+    if (filter.kind) q = q.eq("kind", filter.kind);
+    if (filter.status) q = q.eq("status", filter.status);
+    const { count: n, error } = await q;
+    if (error) throw new Error(`analyses count: ${error.message}`);
+    return n ?? 0;
+  };
+  const [last, totalRuns, errorCount, perKind] = await Promise.all([
+    supabase.from("analyses").select("created_at").order("created_at", { ascending: false }).limit(1).maybeSingle(),
+    count({}),
+    count({ status: "error" }),
+    Promise.all(ANALYSES.map(async ({ kind }) => [kind, { done: await count({ kind, status: "done" }), error: await count({ kind, status: "error" }) }] as const)),
   ]);
 
-  const all = counts.data ?? [];
-  const byKind: Record<string, { done: number; error: number }> = {};
-  for (const a of all) {
-    const k = (a as any).kind as string;
-    if (!byKind[k]) byKind[k] = { done: 0, error: 0 };
-    if ((a as any).status === "done") byKind[k].done++;
-    else if ((a as any).status === "error") byKind[k].error++;
-  }
-
   return {
-    lastRun: (last.data as any)?.created_at ?? null,
-    totalRuns: all.length,
-    errorCount: errors.count ?? 0,
-    byKind,
+    lastRun: (last.data as { created_at?: string } | null)?.created_at ?? null,
+    totalRuns,
+    errorCount,
+    byKind: Object.fromEntries(perKind) as Record<string, { done: number; error: number }>,
   };
 }
 
@@ -46,16 +43,12 @@ export default async function FunctionsPage() {
     {
       slug: "analyze",
       description: "Runs coverage re-check, issue detection, and completion analysis after each interview. Triggered immediately on session end via pg_net, with a 5-minute cron as fallback.",
-      analyses: [
-        { kind: "coverage_recheck", label: "Coverage re-check" },
-        { kind: "issue_detection", label: "Issue detection" },
-        { kind: "completion", label: "Completion check" },
-      ],
+      analyses: ANALYSES,
     },
   ];
 
   return (
-    <div className="content" style={{ maxWidth: 760 }}>
+    <div className="content">
       <h1 className="page" style={{ marginBottom: 4 }}>Functions</h1>
       <p className="muted" style={{ fontSize: 13, marginBottom: 24 }}>
         Supabase Edge Functions deployed for Argus — analysis engine and worker status.

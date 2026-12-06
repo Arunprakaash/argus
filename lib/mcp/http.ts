@@ -19,7 +19,8 @@ let gate: ReturnType<typeof requireBearerAuth> | null = null;
 
 const mcpHandler = () =>
   (handler ??= createMcpHandler(buildServer, {
-    // Nothing streams mid-call, so answer with one JSON body.
+    // Nothing streams mid-call, so 2026-07-28 requests get one JSON body. The
+    // SDK's 2025-era stateless fallback always answers as SSE, which clients accept.
     responseMode: "json",
     onerror: (e) => console.error("mcp:", e.message),
   }));
@@ -51,7 +52,7 @@ export async function serveMcp(request: Request): Promise<Response> {
 }
 
 /** Supabase's RFC 8414 metadata, cached for the configured list TTL. */
-async function authServerMetadata(): Promise<OAuthMetadata | null> {
+export async function authServerMetadata(): Promise<OAuthMetadata | null> {
   const res = await fetch(mcpConfig.authServerMetadataUrl(), { next: { revalidate: mcpConfig.cache.listsMs / 1000 } });
   return res.ok ? ((await res.json()) as OAuthMetadata) : null;
 }
