@@ -58,79 +58,84 @@ export default function AppShell({ email, tz, collapsed: initial = false, childr
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  const toggleBtn = (
+    <button
+      type="button"
+      className="side-toggle"
+      onClick={toggle}
+      onMouseEnter={openPeek}
+      onMouseLeave={closePeek}
+      aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
+      aria-expanded={!collapsed}
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <rect x="3" y="3" width="18" height="18" rx="2" /><path d="M9 3v18" />
+      </svg>
+      <span className="side-tip" role="tooltip">{collapsed ? "Show" : "Hide"} <kbd>⌘B</kbd></span>
+    </button>
+  );
+
   return (
     <TimeZoneProvider tz={tz}>
     <BreadcrumbProvider>
       <div className="app">
-        <header className="topbar">
-          <div className="row">
-            <button
-              type="button"
-              className="side-toggle"
-              onClick={toggle}
-              onMouseEnter={openPeek}
-              onMouseLeave={closePeek}
-              aria-label={collapsed ? "Show sidebar" : "Hide sidebar"}
-              aria-expanded={!collapsed}
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <rect x="3" y="3" width="18" height="18" rx="2" /><path d="M9 3v18" />
-              </svg>
-              <span className="side-tip" role="tooltip">{collapsed ? "Show" : "Hide"} <kbd>⌘B</kbd></span>
-            </button>
-            <span className="side-div" />
-            <span className="brand-t" style={{ display: "flex", alignItems: "center", gap: 7 }}>
-              <svg width="22" height="14" viewBox="0 0 32 20" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <polyline points="0,10 6,10 8,2 10,18 12,6 14,10 20,10" stroke="#1a3940" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
-                <line x1="20" y1="10" x2="26" y2="10" stroke="#1a3940" strokeWidth="2.5" strokeLinecap="round" opacity="0.35"/>
+        <aside
+          className={`sidebar${collapsed ? (peek ? " peek" : " hidden") : ""}`}
+          onMouseEnter={peek ? openPeek : undefined}
+          onMouseLeave={peek ? closePeek : undefined}
+          aria-hidden={collapsed && !peek}
+        >
+          <div className="side-head">
+            <Link href="/dashboard" className="brand-t">
+              <svg width="22" height="14" viewBox="0 0 32 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden>
+                <polyline points="0,10 6,10 8,2 10,18 12,6 14,10 20,10" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+                <line x1="20" y1="10" x2="26" y2="10" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" opacity="0.35"/>
               </svg>
               Argus
-            </span>
-            <span className="sep">/</span>
-            <Breadcrumbs />
+            </Link>
+            {!collapsed && toggleBtn}
           </div>
-          <div className="row">
-            <span className="muted" style={{ fontSize: 13 }}>{email}</span>
-            <SignOutButton />
-          </div>
-        </header>
+          <nav className="nav">
+            <NavLink href="/dashboard" label="Sessions">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" />
+                <line x1="3.5" y1="6" x2="3.51" y2="6" /><line x1="3.5" y1="12" x2="3.51" y2="12" /><line x1="3.5" y1="18" x2="3.51" y2="18" />
+              </svg>
+            </NavLink>
+            <NavLink href="/dashboard/analytics" label="Analytics">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 3v18h18" /><path d="M7 16v-4" /><path d="M12 16V8" /><path d="M17 16v-7" />
+              </svg>
+            </NavLink>
+            <NavLink href="/dashboard/integrations" label="Integrations">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
+              </svg>
+            </NavLink>
+            <NavLink href="/dashboard/functions" label="Functions">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="16 18 22 12 16 6" />
+                <polyline points="8 6 2 12 8 18" />
+              </svg>
+            </NavLink>
+          </nav>
+        </aside>
 
-        <div className="below">
-          <aside
-            className={`sidebar${collapsed ? (peek ? " peek" : " hidden") : ""}`}
-            onMouseEnter={peek ? openPeek : undefined}
-            onMouseLeave={peek ? closePeek : undefined}
-            aria-hidden={collapsed && !peek}
-          >
-            <nav className="nav">
-              <NavLink href="/dashboard" label="Sessions">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="8" y1="6" x2="21" y2="6" /><line x1="8" y1="12" x2="21" y2="12" /><line x1="8" y1="18" x2="21" y2="18" />
-                  <line x1="3.5" y1="6" x2="3.51" y2="6" /><line x1="3.5" y1="12" x2="3.51" y2="12" /><line x1="3.5" y1="18" x2="3.51" y2="18" />
-                </svg>
-              </NavLink>
-              <NavLink href="/dashboard/analytics" label="Analytics">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M3 3v18h18" /><path d="M7 16v-4" /><path d="M12 16V8" /><path d="M17 16v-7" />
-                </svg>
-              </NavLink>
-              <NavLink href="/dashboard/integrations" label="Integrations">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-                  <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-                </svg>
-              </NavLink>
-              <NavLink href="/dashboard/functions" label="Functions">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="16 18 22 12 16 6" />
-                  <polyline points="8 6 2 12 8 18" />
-                </svg>
-              </NavLink>
-            </nav>
-          </aside>
+        <div className="main-col">
+          <header className="topbar">
+            <div className="row">
+              {collapsed && <>{toggleBtn}<span className="side-div" /></>}
+              <Breadcrumbs />
+            </div>
+            <div className="row">
+              <span className="muted" style={{ fontSize: 13 }}>{email}</span>
+              <SignOutButton />
+            </div>
+          </header>
           <main className="content-wrap">{children}</main>
-          <KeyboardShortcuts />
         </div>
+        <KeyboardShortcuts />
       </div>
     </BreadcrumbProvider>
     </TimeZoneProvider>
