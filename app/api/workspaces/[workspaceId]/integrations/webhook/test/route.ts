@@ -11,8 +11,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
 
   const payload = buildWebhookPayload({
     sessionId: "00000000-0000-0000-0000-000000000000",
-    candidateName: "Test Candidate",
-    roomName: "interview_test_room",
+    candidateName: "Test Person",
+    roomName: "argus_test_room",
     status: "completed",
     completionReason: null,
     interviewType: "technical",

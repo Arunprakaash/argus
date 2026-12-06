@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import Select from "@/components/Select";
+import WorkspaceSettingsHead, { type WorkspaceOption } from "@/components/WorkspaceSettingsHead";
 import { Dialog } from "@/components/Modal";
 import Switch from "@/components/Switch";
 import { CopyIcon, KeyIcon, MailIcon, PlusIcon, SearchIcon, WebhookIcon } from "@/components/icons";
 import { fmtAgo } from "@/lib/format";
-import { integrationsSettingsPath, mcpSettingsPath } from "@/lib/slug";
+import { mcpSettingsPath } from "@/lib/slug";
 import {
   NOTIFY_EVENTS,
   type ApiKeyRow,
@@ -101,27 +101,9 @@ type Editing = ChannelId | "livekit" | "newKey" | null;
 
 // ── Page ────────────────────────────────────────────────────────────────────
 
-type WorkspaceOption = { slug: string; name: string };
-
-/** Title, and which workspace's integrations these are (a picker when you're in more than one). */
-export function IntegrationsHead({ orgSlug, current, workspaces }: { orgSlug: string; current: string; workspaces: WorkspaceOption[] }) {
-  const router = useRouter();
-  return (
-    <div className="set-head int-head">
-      <div>
-        <h1 className="page">Integrations</h1>
-        <p className="sub">Where alerts go, and what Argus connects to. Each workspace has its own.</p>
-      </div>
-      {workspaces.length > 1 && (
-        <Select
-          label="Workspace"
-          value={current}
-          options={workspaces.map((w) => ({ value: w.slug, label: w.name }))}
-          onChange={(slug) => router.push(integrationsSettingsPath(orgSlug, slug))}
-        />
-      )}
-    </div>
-  );
+/** Title, and which workspace's integrations these are. */
+export function IntegrationsHead(props: { orgSlug: string; current: string; workspaces: WorkspaceOption[] }) {
+  return <WorkspaceSettingsHead {...props} section="integrations" title="Integrations" sub="Where alerts go, and what Argus connects to. Each workspace has its own." />;
 }
 
 export default function IntegrationsClient({
@@ -133,6 +115,7 @@ export default function IntegrationsClient({
   livekitPlans,
   semanticSearch: initialSemantic,
   apiKeys: initialApiKeys,
+  hasJudge,
 }: {
   /** This org's workspaces you're in, for the picker. */
   workspaces: WorkspaceOption[];
@@ -144,6 +127,8 @@ export default function IntegrationsClient({
   livekitPlans: { id: string; name: string }[];
   semanticSearch: SemanticSearchSettings;
   apiKeys: ApiKeyRow[];
+  /** The workspace's agent has a coverage judge, so "Judge disagrees" can fire. */
+  hasJudge: boolean;
 }) {
   const ws = useWorkspace();
   const [channels, setChannels] = useState<Record<ChannelId, Channel>>({
@@ -228,7 +213,7 @@ export default function IntegrationsClient({
               </tr>
             </thead>
             <tbody>
-              {NOTIFY_EVENTS.map((ev) => (
+              {NOTIFY_EVENTS.filter((ev) => ev.key !== "judge_disagree" || hasJudge).map((ev) => (
                 <tr key={ev.key}>
                   <th scope="row" title={ev.detail}>{ev.label}</th>
                   {CHANNEL_IDS.map((id) => {

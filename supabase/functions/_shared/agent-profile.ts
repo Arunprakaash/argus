@@ -7,7 +7,8 @@
 //
 // Stored per workspace in public.workspace_settings under AGENT_PROFILE_KEY as
 // { version: 1, preset, overrides? }: the preset lives here, so a fix to a preset
-// reaches every workspace that uses it.
+// reaches every workspace that uses it. Each overridden section (tools, completion,
+// judge, coverage, review, terms) replaces the preset's section whole.
 
 export const AGENT_PROFILE_KEY = "agent_profile";
 
@@ -19,6 +20,16 @@ export type ToolRule = {
 };
 
 export type ReviewIssue = { category: string; description: string };
+
+/** The words for this agent's calls, lower case: shown in the app and used in AI prompts. */
+export type Terms = {
+  /** Who the agent talks to: "candidate", "caller", "customer". */
+  person: string;
+  /** What one session is: "interview", "call". */
+  conversation: string;
+  /** How AI prompts refer to the agent: "interviewer", "agent". */
+  agent: string;
+};
 
 export type AgentProfile = {
   tools: Record<string, ToolRule>;
@@ -32,6 +43,7 @@ export type AgentProfile = {
   coverage: boolean;
   /** The AI review prompt: who is being reviewed, intended behaviours, real issues. */
   review: { intro: string; correct: string[]; issues: ReviewIssue[] };
+  terms: Terms;
 };
 
 const SIA: AgentProfile = {
@@ -46,6 +58,7 @@ const SIA: AgentProfile = {
   completion: { tool: "complete_interview", failedPattern: "revisit|missing|still .*ask|not .*asked|haven't asked" },
   judge: { tool: "complete_interview", missingPattern: "revisit|missing|still.*ask|not.*asked|haven't asked" },
   coverage: true,
+  terms: { person: "candidate", conversation: "interview", agent: "interviewer" },
   review: {
     intro: `You are a strict QA reviewer auditing a transcript from SIA (Structured Interview Agent), an AI-powered voice interviewer.
 
@@ -79,6 +92,7 @@ const GENERIC: AgentProfile = {
   completion: null,
   judge: null,
   coverage: true,
+  terms: { person: "caller", conversation: "call", agent: "agent" },
   review: {
     intro: "You are a strict QA reviewer auditing a transcript from an AI-powered voice agent talking with a person.",
     correct: [],
@@ -95,26 +109,140 @@ const GENERIC: AgentProfile = {
 export const PRESETS = { sia: SIA, generic: GENERIC } as const;
 export type PresetId = keyof typeof PRESETS;
 export const PRESET_NAMES: Record<PresetId, string> = { sia: "Sia (structured interview)", generic: "Generic voice agent" };
+export const PRESET_SUMMARIES: Record<PresetId, string> = {
+  sia: "Sia's tools, completion check, coverage judge and interview rules.",
+  generic: "No agent-specific tools or judge; a neutral AI review for any voice agent.",
+};
 /** Workspaces with no saved profile. */
 export const DEFAULT_PRESET: PresetId = "generic";
 
 export type StoredAgentProfile = { version: 1; preset: PresetId; overrides?: Partial<AgentProfile> };
 
+const SECTIONS = ["tools", "completion", "judge", "coverage", "review", "terms"] as const satisfies readonly (keyof AgentProfile)[];
+
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isPreset = (v: unknown): v is PresetId => typeof v === "string" && v in PRESETS;
+
+/** Which preset a stored setting builds on. */
+export const storedPreset = (raw: unknown): PresetId => (isObject(raw) && isPreset(raw.preset) ? raw.preset : DEFAULT_PRESET);
 
 /** The stored setting as a full profile: its preset with any overrides on top. Never throws. */
 export function resolveAgentProfile(raw: unknown): AgentProfile {
   const stored = isObject(raw) ? raw : {};
-  const base = PRESETS[isPreset(stored.preset) ? stored.preset : DEFAULT_PRESET];
+  const base = PRESETS[storedPreset(raw)];
   const o = isObject(stored.overrides) ? (stored.overrides as Partial<AgentProfile>) : {};
   return {
-    tools: isObject(o.tools) ? { ...base.tools, ...o.tools } : base.tools,
+    tools: isObject(o.tools) ? (o.tools as AgentProfile["tools"]) : base.tools,
     completion: o.completion === null || isObject(o.completion) ? (o.completion as AgentProfile["completion"]) : base.completion,
     judge: o.judge === null || isObject(o.judge) ? (o.judge as AgentProfile["judge"]) : base.judge,
     coverage: typeof o.coverage === "boolean" ? o.coverage : base.coverage,
-    review: isObject(o.review) ? { ...base.review, ...o.review } : base.review,
+    review: isObject(o.review) ? (o.review as AgentProfile["review"]) : base.review,
+    terms: isObject(o.terms) ? (o.terms as AgentProfile["terms"]) : base.terms,
   };
+}
+
+/** The setting to store for `profile` on top of `preset`: only the sections that differ. */
+export function toStoredProfile(preset: PresetId, profile: AgentProfile): StoredAgentProfile {
+  const base = PRESETS[preset];
+  const overrides: Partial<AgentProfile> = {};
+  for (const k of SECTIONS) {
+    if (JSON.stringify(profile[k]) !== JSON.stringify(base[k])) (overrides as Record<string, unknown>)[k] = profile[k];
+  }
+  return Object.keys(overrides).length ? { version: 1, preset, overrides } : { version: 1, preset };
+}
+
+/** Limits on what a workspace admin can save, so a profile stays a few KB and every pattern compiles. */
+export const PROFILE_LIMITS = { tools: 50, name: 64, label: 80, pattern: 200, intro: 4000, rules: 30, rule: 600, term: 30 } as const;
+const TERM = /^[a-z][a-z -]*$/;
+const TOOL_NAME = /^[A-Za-z0-9_.:-]+$/;
+const SNAKE = /^[a-z0-9_]{1,40}$/;
+
+/** A full profile from untrusted input, or an error message naming the first problem. */
+export function validateAgentProfile(raw: unknown): { ok: true; profile: AgentProfile } | { ok: false; error: string } {
+  const L = PROFILE_LIMITS;
+  const fail = (error: string) => ({ ok: false as const, error });
+  if (!isObject(raw)) return fail("Profile must be an object.");
+  const { tools, completion, judge, coverage, review, terms } = raw;
+
+  if (!isObject(tools)) return fail("Tools must be an object.");
+  const entries = Object.entries(tools);
+  if (entries.length > L.tools) return fail(`At most ${L.tools} tools.`);
+  const cleanTools: AgentProfile["tools"] = {};
+  for (const [name, rule] of entries) {
+    if (!TOOL_NAME.test(name) || name.length > L.name) return fail(`Tool name "${name}" may use letters, digits, _ . : - (up to ${L.name}).`);
+    if (!isObject(rule) || typeof rule.label !== "string" || !rule.label.trim() || rule.label.length > L.label) {
+      return fail(`Tool "${name}" needs a label of up to ${L.label} characters.`);
+    }
+    if (rule.flag !== undefined && (typeof rule.flag !== "string" || !SNAKE.test(rule.flag))) {
+      return fail(`Tool "${name}": flag type must be lower_snake_case (up to 40).`);
+    }
+    cleanTools[name] = rule.flag ? { label: rule.label.trim(), flag: rule.flag } : { label: rule.label.trim() };
+  }
+
+  const toolRule = <K extends string>(v: unknown, what: string, patternKey: K) => {
+    if (v === null) return { ok: true as const, value: null };
+    if (!isObject(v) || typeof v.tool !== "string" || !TOOL_NAME.test(v.tool) || v.tool.length > L.name) {
+      return { ok: false as const, error: `${what}: pick a tool name.` };
+    }
+    const pattern = v[patternKey];
+    if (typeof pattern !== "string" || !pattern || pattern.length > L.pattern) {
+      return { ok: false as const, error: `${what}: the pattern must be 1–${L.pattern} characters.` };
+    }
+    try {
+      new RegExp(pattern, "i");
+    } catch {
+      return { ok: false as const, error: `${what}: the pattern isn't a valid regular expression.` };
+    }
+    return { ok: true as const, value: { tool: v.tool, [patternKey]: pattern } as { tool: string } & Record<K, string> };
+  };
+  const c = toolRule(completion, "Completion", "failedPattern");
+  if (!c.ok) return fail(c.error);
+  const j = toolRule(judge, "Judge", "missingPattern");
+  if (!j.ok) return fail(j.error);
+  if (typeof coverage !== "boolean") return fail("Coverage must be on or off.");
+
+  if (!isObject(terms)) return fail("Words must be an object.");
+  const cleanTerms = {} as Terms;
+  for (const k of ["person", "conversation", "agent"] as const) {
+    const t = typeof terms[k] === "string" ? (terms[k] as string).trim().toLowerCase() : "";
+    if (!TERM.test(t) || t.length > L.term) return fail(`Words: "${k}" must be 1–${L.term} letters (spaces and hyphens allowed).`);
+    cleanTerms[k] = t;
+  }
+
+  if (!isObject(review)) return fail("Review must be an object.");
+  const { intro, correct, issues } = review;
+  if (typeof intro !== "string" || !intro.trim() || intro.length > L.intro) return fail(`Review intro must be 1–${L.intro} characters.`);
+  const lines = (v: unknown) => Array.isArray(v) && v.length <= L.rules && v.every((x) => typeof x === "string" && x.trim() && x.length <= L.rule);
+  if (!lines(correct)) return fail(`Correct behaviours: up to ${L.rules} lines of up to ${L.rule} characters.`);
+  if (
+    !Array.isArray(issues) || !issues.length || issues.length > L.rules ||
+    !issues.every((i) => isObject(i) && typeof i.category === "string" && SNAKE.test(i.category) && typeof i.description === "string" && i.description.trim() && i.description.length <= L.rule)
+  ) {
+    return fail(`Issues: 1–${L.rules}, each a lower_snake_case category with a description of up to ${L.rule} characters.`);
+  }
+
+  return {
+    ok: true,
+    profile: {
+      tools: cleanTools,
+      completion: c.value,
+      judge: j.value,
+      coverage,
+      review: {
+        intro: intro.trim(),
+        correct: (correct as string[]).map((x) => x.trim()),
+        issues: (issues as ReviewIssue[]).map((i) => ({ category: i.category, description: i.description.trim() })),
+      },
+      terms: cleanTerms,
+    },
+  };
+}
+
+/** A stored setting from untrusted input: its preset plus the validated profile, as overrides. */
+export function validateStoredProfile(raw: unknown): { ok: true; stored: StoredAgentProfile } | { ok: false; error: string } {
+  if (!isObject(raw) || !isPreset(raw.preset)) return { ok: false, error: "Pick a preset." };
+  const v = validateAgentProfile(raw.profile);
+  return v.ok ? { ok: true, stored: toStoredProfile(raw.preset, v.profile) } : v;
 }
 
 const matches = (pattern: string, output: unknown) => new RegExp(pattern, "i").test(JSON.stringify(output ?? ""));
@@ -141,6 +269,25 @@ export function judgeFoundMissing(p: AgentProfile, calls: Array<{ name: string; 
   const judged = calls.filter((c) => c.name === judge.tool);
   if (judged.length === 0) return null;
   return judged.some((c) => matches(judge.missingPattern, c.output));
+}
+
+/** "candidate" → "Candidate", for labels. */
+export const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const article = (s: string) => (/^[aeiou]/i.test(s) ? `an ${s}` : `a ${s}`);
+
+/** The coverage re-check request for one fixed question, in the profile's words.
+ *  `agentMessages` is everything the agent said, numbered. */
+export function coveragePrompt(p: AgentProfile, question: string, agentMessages: string): { system: string; user: string } {
+  const { conversation, agent } = p.terms;
+  const system = `You are verifying whether a specific ${conversation} question was asked during ${article(conversation)}.
+Given all messages spoken by the ${agent} and ONE target question, answer whether
+the ${agent} asked that question (or a clear paraphrase of it).
+
+Rules:
+- Paraphrasing, reordering words, or natural conversational rephrasing all count as asked.
+- If the question was clearly raised at any point, return asked: true.
+- Only return asked: false if the question topic was never raised at all.`;
+  return { system, user: `Target question: ${question}\n\n${cap(agent)} messages:\n${agentMessages}` };
 }
 
 const REVIEW_OUTRO =

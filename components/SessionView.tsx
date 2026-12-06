@@ -11,6 +11,7 @@ import { preconnectVideoOrigin } from "@/lib/video-preconnect";
 import ResponseTimePanel, { ResponseChip } from "./ResponseTimePanel";
 import SessionTimeline from "./SessionTimeline";
 import SessionWhen from "./SessionWhen";
+import { useAgentProfile, useTerms, useToolLabel } from "./agent-profile-context";
 import { matchRepliesToTurns, type Reply } from "@/lib/response-time";
 import { fmtUsd, USAGE_TYPE_LABEL } from "@/lib/cost";
 import type { CostSummary } from "@/lib/pricing";
@@ -38,14 +39,8 @@ const USAGE_FIELDS: Record<string, { label: string; fmt: (v: unknown) => string 
 };
 
 const TABS = ["Transcript", "Analysis", "Questions", "Usage", "Response time", "Timeline"] as const;
+type Tab = (typeof TABS)[number];
 
-const TOOL_LABELS: Record<string, string> = {
-  handle_out_of_context:   "Out of context",
-  handle_profanity:        "Profanity detected",
-  handle_prompt_injection: "Prompt injection attempt",
-  postpone_interview:      "Candidate tried to postpone",
-  complete_interview:      "Interview completed",
-};
 const TOOL_COLOR = "var(--muted)";
 
 type MergedItem =
@@ -54,6 +49,7 @@ type MergedItem =
 
 function ToolCallRow({ item }: { item: Extract<MergedItem, { _kind: "tool" }> }) {
   const [open, setOpen] = useState(false);
+  const toolLabel = useToolLabel();
   const c = TOOL_COLOR;
   return (
     <div style={{ margin: "3px 0" }}>
@@ -67,7 +63,7 @@ function ToolCallRow({ item }: { item: Extract<MergedItem, { _kind: "tool" }> })
         }}
       >
         <span style={{ color: c, fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", flexShrink: 0 }}>Tool call</span>
-        <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--text)" }}>{TOOL_LABELS[item.name] ?? item.name}</span>
+        <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--text)" }}>{toolLabel(item.name)}</span>
         <span className="ts" style={{ marginLeft: "auto" }}><LocalTime iso={item.ts} /></span>
         <span style={{ color: "var(--muted)", fontSize: 10 }}>{open ? "▲" : "▼"}</span>
       </div>
@@ -96,6 +92,7 @@ function ToolCallRow({ item }: { item: Extract<MergedItem, { _kind: "tool" }> })
 }
 
 function TranscriptWithTools({ transcript, toolEvents, replyByTurn }: { transcript: any[]; toolEvents: any[]; replyByTurn?: Map<string, Reply> }) {
+  const { Person } = useTerms();
   const toolItems: Extract<MergedItem, { _kind: "tool" }>[] = [];
   let idx = 0;
   for (const ev of toolEvents) {
@@ -120,7 +117,7 @@ function TranscriptWithTools({ transcript, toolEvents, replyByTurn }: { transcri
             <div className={`turn ${item.role}${item.interrupted ? " interrupted" : ""}`} key={item.id}>
               <div className="avatar">{(item.role === "assistant" ? "A" : "C")}</div>
               <div className="turn-body">
-                <div className="turn-role">{item.role === "assistant" ? "Agent" : "Candidate"}</div>
+                <div className="turn-role">{item.role === "assistant" ? "Agent" : Person}</div>
                 <div className="txt">{item.text}</div>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <div className="ts"><LocalTime iso={item.ts} /></div>
@@ -260,6 +257,13 @@ export default function SessionView({
   const issues = data.analyses["issue_detection"]?.verdict;
   const quality = data.analyses["quality"]?.verdict;
   const fixedQuestions: string[] = s.fixed_questions ?? [];
+  // What this workspace's agent profile makes meaningful: the coverage re-check
+  // needs fixed questions; the judge verdict needs coverage plus a judge tool.
+  const profile = useAgentProfile();
+  const { Person, person } = useTerms();
+  const hasCoverage = profile.coverage && fixedQuestions.length > 0;
+  const hasJudge = hasCoverage && !!profile.judge;
+  const tabs = useMemo(() => TABS.filter((t) => t !== "Questions" || fixedQuestions.length > 0), [fixedQuestions.length]);
   const modelUsage: any[] = s.metrics?.model_usage ?? [];
   const cost: CostSummary | undefined = data.cost;
   const lineCost = new Map(cost?.lines.map((l) => [`${l.type}|${l.model}`, l.costUsd]) ?? []);
@@ -271,16 +275,16 @@ export default function SessionView({
   const replyByTurn = useMemo(() => matchRepliesToTurns(data.transcript ?? [], replies), [data.transcript, replies]);
 
   useSetBreadcrumbTail(s.room_name);
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Transcript");
+  const [tab, setTab] = useState<Tab>("Transcript");
   const interviewVideoUrl = data.interviewVideoUrl ?? null;
   const videoExpiresInSec = data.interviewVideoExpiresInSec ?? 600;
 
   // Deep link: ?tab=response-time (from the dashboard's slowest-sessions list)
   useEffect(() => {
     const want = new URLSearchParams(window.location.search).get("tab");
-    const match = TABS.find((t) => t.toLowerCase().replace(/\s+/g, "-") === want);
+    const match = tabs.find((t) => t.toLowerCase().replace(/\s+/g, "-") === want);
     if (match) setTab(match);
-  }, []);
+  }, [tabs]);
 
   useEffect(() => {
     if (!interviewVideoUrl) return;
@@ -292,11 +296,11 @@ export default function SessionView({
       const tag = (e.target as HTMLElement).tagName;
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       const idx = parseInt(e.key) - 1;
-      if (idx >= 0 && idx < TABS.length) setTab(TABS[idx]);
+      if (idx >= 0 && idx < tabs.length) setTab(tabs[idx]);
     }
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, []);
+  }, [tabs]);
 
   const judge =
     coverage?.agreesWithAgent === true ? "✓ Correct"
@@ -315,7 +319,7 @@ export default function SessionView({
       <div className="row" style={{ justifyContent: "space-between", alignItems: "flex-start" }}>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 2 }}>
-            <h1 className="page" style={{ marginBottom: 0 }}>{s.candidate_name || "Unknown candidate"}</h1>
+            <h1 className="page" style={{ marginBottom: 0 }}>{s.candidate_name || `Unknown ${person}`}</h1>
             <span className={`badge dot ${statusBadgeClass(s.status)}`}>{s.status}</span>
           </div>
           <SessionWhen startedAt={s.started_at} endedAt={s.ended_at} durationSec={s.duration_sec} />
@@ -335,8 +339,8 @@ export default function SessionView({
 
       {/* Verdict strip */}
       <div className="verdict-strip">
-        <Tile label="Judge" value={judge} />
-        <Tile label="Coverage" value={coverage ? `${askedCount}/${fixedQuestions.length}` : "—"} />
+        {hasJudge && <Tile label="Judge" value={judge} />}
+        {hasCoverage && <Tile label="Coverage" value={coverage ? `${askedCount}/${fixedQuestions.length}` : "—"} />}
         <Tile label="Issues" value={issues?.findings?.length ?? "—"} />
         <Tile label="Flags" value={data.flags.length} />
         <Tile label="Duration" value={fmtDuration(s.duration_sec)} />
@@ -345,7 +349,7 @@ export default function SessionView({
 
       {/* Tabs */}
       <div className="tabbar">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button key={t} className={`tab${tab === t ? " active" : ""}`} onClick={() => setTab(t)}>
             {t}
           </button>
@@ -380,11 +384,12 @@ export default function SessionView({
         {/* ── Analysis ───────────────────────────────────────── */}
         {tab === "Analysis" && (
           <div className="analysis-grid">
-            {/* Coverage & judge — teal-accented */}
+            {/* Coverage (and the agent's own judge, when it has one) */}
+            {hasCoverage && (
             <div className={`card an-card${coverage?.agreesWithAgent === false || missing.length > 0 ? " an-warn" : " an-ok"}`}>
               <div className="card-h">
-                Coverage &amp; judge
-                <span className={`badge ${agreeClass}`}>{judge}</span>
+                {hasJudge ? <>Coverage &amp; judge</> : "Coverage"}
+                {hasJudge && <span className={`badge ${agreeClass}`}>{judge}</span>}
               </div>
               <div className="card-b">
                 {!coverage ? <div className="muted">Pending analysis…</div> : (
@@ -399,12 +404,14 @@ export default function SessionView({
                           <span className="an-dot" data-ok={!coverage.ourMissingDetected} />
                           <span>Re-check: {coverage.ourMissingDetected ? <span className="an-warn-t">{missing.length} missing</span> : "all covered"}</span>
                         </div>
-                        <div className="an-check-row">
-                          <span className="an-dot" data-ok={coverage.agentDetectedMissing === false} />
-                          <span>Agent judge: {coverage.agentDetectedMissing === null ? "no verdict"
-                            : coverage.agentDetectedMissing ? <span className="an-warn-t">flagged gaps</span>
-                            : "all covered"}</span>
-                        </div>
+                        {hasJudge && (
+                          <div className="an-check-row">
+                            <span className="an-dot" data-ok={coverage.agentDetectedMissing === false} />
+                            <span>Agent judge: {coverage.agentDetectedMissing === null ? "no verdict"
+                              : coverage.agentDetectedMissing ? <span className="an-warn-t">flagged gaps</span>
+                              : "all covered"}</span>
+                          </div>
+                        )}
                       </div>
                     </div>
                     {missing.length > 0 && (
@@ -416,6 +423,7 @@ export default function SessionView({
                 )}
               </div>
             </div>
+            )}
 
             {/* Completion */}
             <div className={`card an-card${completion && !completion.cleanlyCompleted ? " an-warn" : " an-ok"}`}>

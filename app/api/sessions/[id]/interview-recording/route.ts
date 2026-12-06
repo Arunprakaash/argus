@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { RecordingNotFoundError, signInterviewRecording } from "@/lib/interview-recording";
+import { RecordingBucketMismatchError, RecordingNotFoundError, signInterviewRecording } from "@/lib/interview-recording";
 import { callerForSession, isDenied } from "@/lib/api-auth";
 import { PERMISSIONS } from "@/lib/permissions";
 
@@ -22,16 +22,16 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   if (!session) return NextResponse.json({ error: "session not found" }, { status: 404 });
 
   try {
-    const signed = await signInterviewRecording(session.metadata);
+    const signed = await signInterviewRecording(caller.workspaceId, session.metadata);
     return NextResponse.json(signed);
   } catch (err) {
     if (err instanceof RecordingNotFoundError) {
       return NextResponse.json({ error: err.message }, { status: 404 });
     }
-    const msg = err instanceof Error ? err.message : "sign failed";
-    if (msg.includes("does not match")) {
-      return NextResponse.json({ error: msg }, { status: 403 });
+    if (err instanceof RecordingBucketMismatchError) {
+      return NextResponse.json({ error: err.message }, { status: 403 });
     }
+    const msg = err instanceof Error ? err.message : "sign failed";
     return NextResponse.json({ error: msg }, { status: 500 });
   }
 }

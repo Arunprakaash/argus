@@ -6,7 +6,7 @@ on any of the agent's own functions — the judge decision and proctoring flags 
 derived downstream from the native ``function_tools_executed`` tool-call events.
 
 Transport mirrors how LiveKit itself emits telemetry: events are buffered and
-flushed by a background task in batches, never blocking the live interview.
+flushed by a background task in batches, never blocking the live call.
 Failures are swallowed and logged.
 
 Usage (purely additive in the agent):

@@ -13,7 +13,7 @@ export const PERMISSIONS = {
   analysisRun: "analysis:run",
   /** Integrations, alerts, LiveKit, semantic search, API keys. */
   workspaceManage: "workspace:manage",
-  /** API keys only: send interview events into the workspace. */
+  /** API keys only: send call events into the workspace. */
   ingestWrite: "ingest:write",
 } as const;
 
@@ -91,11 +91,11 @@ export const WORKSPACE_ROLE_INFO: Record<WorkspaceRole, { title: string; info: s
 /** Shown on the consent screen and the MCP page. */
 export const PERMISSION_INFO: Record<Permission, string> = {
   "sessions:read": "Outcomes, flags, verdicts and response times",
-  "transcripts:read": "What candidates and the agent said",
+  "transcripts:read": "What the agent and the person on the call said",
   "notes:write": "Add QA notes to sessions",
   "analysis:run": "Run a session's analysis again",
   "workspace:manage": "Integrations, alerts and API keys",
-  "ingest:write": "Send interview events",
+  "ingest:write": "Send call events",
 };
 
 /** One-word names for chips and group headings. */
@@ -125,7 +125,7 @@ export const API_KEY_PRESETS = {
   },
   ingest: {
     title: "Agent ingest",
-    info: "The interview agent's observer: sends events into this workspace.",
+    info: "The agent's observer: sends events into this workspace.",
     scopes: [PERMISSIONS.ingestWrite] as Permission[],
   },
 } as const;

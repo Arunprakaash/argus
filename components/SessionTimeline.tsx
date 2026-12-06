@@ -2,7 +2,8 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { LocalTime } from "@/components/timezone";
-import { STAGES, latencyLevel, fmtSec, fmtClock, toolLabel, MARKER_KINDS, MARKER_NAME, type Activity, type Marker } from "@/lib/response-time";
+import { useToolLabel, useTerms } from "./agent-profile-context";
+import { STAGES, latencyLevel, fmtSec, fmtClock, MARKER_KINDS, MARKER_NAME, type Activity, type Marker } from "@/lib/response-time";
 import { useChartTip } from "./ChartTip";
 
 type LogEvent = { id: string | number; source: string; type: string; ts: string; summary?: string };
@@ -59,6 +60,8 @@ function niceStep(pxPerSec: number): number {
 }
 
 export default function SessionTimeline({ activity, events }: { activity: Activity; events: LogEvent[] }) {
+  const toolLabel = useToolLabel();
+  const { Person } = useTerms();
   const tip = useChartTip();
   const trackRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(800);
@@ -206,7 +209,7 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
   return (
     <div className="tl">
       <div className="verdict-strip">
-        <div className="vtile"><div className="vt-l">Candidate talking</div><div className="vt-v">{fmtClock(summary.cand)} <span className="vt-s">{pct(summary.cand)}</span></div></div>
+        <div className="vtile"><div className="vt-l">{Person} talking</div><div className="vt-v">{fmtClock(summary.cand)} <span className="vt-s">{pct(summary.cand)}</span></div></div>
         <div className="vtile"><div className="vt-l">Agent talking</div><div className="vt-v">{fmtClock(summary.agent)} <span className="vt-s">{pct(summary.agent)}</span></div></div>
         <div className="vtile"><div className="vt-l">Silence</div><div className="vt-v">{fmtClock(summary.silence)} <span className="vt-s">{pct(summary.silence)}</span></div></div>
         <div className="vtile"><div className="vt-l">Slow replies</div><div className="vt-v">{summary.slow}</div></div>
@@ -228,7 +231,7 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
         </div>
         <div className="card-b">
           <div className="tl-legend">
-            <span><i className="tl-key cand" />Candidate</span>
+            <span><i className="tl-key cand" />{Person}</span>
             <span><i className="tl-key agent" />Agent</span>
             <span><i className="tl-key think" />Thinking</span>
             <i className="tl-sep" />
@@ -239,7 +242,7 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
           <div className="tl-frame">
             <div className="tl-labels" style={{ width: LABEL_W }}>
               <div className="tl-axis-l" />
-              <div className="tl-lane-l"><i className="tl-dot" style={{ background: "var(--tl-cand)" }} />Candidate</div>
+              <div className="tl-lane-l"><i className="tl-dot" style={{ background: "var(--tl-cand)" }} />{Person}</div>
               <div className="tl-lane-l"><i className="tl-dot" style={{ background: "var(--tl-agent)" }} />Agent</div>
               <div className="tl-lane-l"><Icon name="timer" size={14} stroke={2} />Reply wait</div>
               <div className="tl-lane-l"><Icon name="tool" size={14} stroke={2} />Tool calls</div>
@@ -270,7 +273,7 @@ export default function SessionTimeline({ activity, events }: { activity: Activi
                       className={`tl-seg ${s.kind === "away" ? "away" : "cand"}`}
                       style={box(s.from, s.to)}
                       onPointerMove={(ev) => tip.show(ev, {
-                        title: s.kind === "away" ? `Candidate away · ${span(s.from, s.to)}` : `Candidate · ${span(s.from, s.to)}`,
+                        title: s.kind === "away" ? `${Person} away · ${span(s.from, s.to)}` : `${Person} · ${span(s.from, s.to)}`,
                         note: s.text ? `“${s.text}”` : undefined,
                       })}
                       onPointerLeave={tip.hide}

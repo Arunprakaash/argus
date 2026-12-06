@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { FLAG_TOOL_TO_TYPE, type EventEnvelope } from "./schema";
+import type { EventEnvelope } from "./schema";
+import { completionSucceeded, flagTypeFor, isCompletionCall, type AgentProfile } from "./agent-profile";
+import { getAgentProfile } from "./settings";
 import { enqueueAnalysis } from "./queue";
 import type { WorkspaceId } from "./tenancy";
 
@@ -124,6 +126,8 @@ export async function processBatch(
   const flags: Record<string, unknown>[] = [];
   const sessionPatch: Record<string, unknown> = {};
   let completeSucceeded = false;
+  // Loaded only when a batch carries tool calls (most batches don't).
+  let profile: AgentProfile | undefined;
   let closeReason: unknown = undefined;
   let endedAt: string | undefined;
 
@@ -161,19 +165,17 @@ export async function processBatch(
         break;
       }
       case "function_tools_executed": {
+        profile ??= await getAgentProfile(ws);
         const calls = (e.data.function_calls ?? []) as Array<Record<string, unknown>>;
         const outputs = (e.data.function_call_outputs ?? []) as Array<unknown>;
         calls.forEach((call, i) => {
           const name = String(call.name ?? "");
-          if (name === "complete_interview") {
-            // Agent judge passed unless the tool asked to revisit missing questions.
-            const out = JSON.stringify(outputs[i] ?? "");
-            if (!/revisit|missing|still .*ask|not .*asked|haven't asked/i.test(out)) {
-              completeSucceeded = true;
-            }
+          if (isCompletionCall(profile!, name)) {
+            // Completed unless the tool's reply sends the agent back (e.g. to unasked questions).
+            if (completionSucceeded(profile!, name, outputs[i])) completeSucceeded = true;
             return;
           }
-          const flagType = FLAG_TOOL_TO_TYPE[name];
+          const flagType = flagTypeFor(profile!, name);
           if (!flagType) return;
           flags.push({
             session_id: sessionId,
@@ -211,12 +213,12 @@ export async function processBatch(
     if (error) throw new Error(`insert flags: ${error.message}`);
   }
 
-  // Completion: a successful `complete_interview` tool call is the authoritative
-  // "finished cleanly" signal — the close event's CloseReason is usually
-  // user_initiated/job_shutdown even on a normal finish.
+  // Completion: when the profile names a completion tool, its successful call is the
+  // authoritative "finished cleanly" signal — the close event's CloseReason is
+  // usually user_initiated/job_shutdown even on a normal finish.
   if (completeSucceeded) {
     sessionPatch.status = "completed";
-    sessionPatch.completion_reason = "complete_interview";
+    sessionPatch.completion_reason = profile?.completion?.tool;
   } else if (closeReason !== undefined) {
     sessionPatch.completion_reason = String(closeReason);
   }

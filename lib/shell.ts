@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { getRequestTimeZone } from "./tz-server";
-import { integrationsSettingsPath, mcpSettingsPath, orgSettingsPath } from "./slug";
+import { agentSettingsPath, integrationsSettingsPath, mcpSettingsPath, orgSettingsPath } from "./slug";
 export { orgSettingsPath };
 import { LAST_WORKSPACE_COOKIE } from "./shell-cookies";
 export { LAST_WORKSPACE_COOKIE };
@@ -43,6 +43,7 @@ export function orgCrumbs(base: string): Crumbs {
     sections: [
       { prefix: "/members", label: "Members" },
       { prefix: "/workspaces", label: "Workspaces" },
+      { prefix: "/agent", label: "Agent" },
       { prefix: "/integrations", label: "Integrations" },
       { prefix: "/mcp", label: "MCP" },
     ],
@@ -73,6 +74,7 @@ export function orgNav(orgSlug: string, back: string | null): Nav {
       { href: base, label: "General", icon: "settings", exact: true },
       { href: `${base}/members`, label: "Members", icon: "members" },
       { href: `${base}/workspaces`, label: "Workspaces", icon: "workspaces" },
+      { href: agentSettingsPath(orgSlug), label: "Agent", icon: "agent" },
       { href: integrationsSettingsPath(orgSlug), label: "Integrations", icon: "integrations" },
       { href: mcpSettingsPath(orgSlug), label: "MCP", icon: "mcp" },
     ],

@@ -1,21 +1,23 @@
 import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { env } from "./env";
+import { isRecordingSourceReady } from "./recording-source";
+import { getRecordingSource } from "./settings";
+import type { WorkspaceId } from "./tenancy";
 
 const PRESIGN_EXPIRES_SEC = 600;
 
 export type ParsedS3Object = { bucket: string; key: string; region: string };
 
-/** Pull recording_url from session metadata (ingested job metadata). */
-export function extractRecordingUrl(metadata: unknown): string | null {
+/** The video URL from session metadata, under the workspace's configured field. */
+export function extractRecordingUrl(metadata: unknown, field: string): string | null {
   if (!metadata || typeof metadata !== "object") return null;
-  const v = (metadata as Record<string, unknown>).recording_url;
+  const v = (metadata as Record<string, unknown>)[field];
   if (typeof v !== "string" || !v.trim()) return null;
   return v.trim();
 }
 
 /** Parse virtual-hosted-style S3 URL: bucket.s3.region.amazonaws.com/key */
-export function parseS3HttpUrl(url: string): ParsedS3Object | null {
+export function parseS3HttpUrl(url: string, defaultRegion: string): ParsedS3Object | null {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -28,43 +30,28 @@ export function parseS3HttpUrl(url: string): ParsedS3Object | null {
   if (!hostMatch) return null;
 
   const bucket = hostMatch[1];
-  const region = hostMatch[2] || env.interviewS3Region();
+  const region = hostMatch[2] || defaultRegion;
   const key = decodeURIComponent(parsed.pathname.replace(/^\//, ""));
   if (!key) return null;
 
   return { bucket, key, region };
 }
 
-function assertInterviewS3Config(): { bucket: string; region: string; accessKeyId: string; secretAccessKey: string } {
-  const bucket = env.interviewS3Bucket();
-  const region = env.interviewS3Region();
-  const accessKeyId = env.awsAccessKeyId();
-  const secretAccessKey = env.awsSecretAccessKey();
-  if (!bucket || !accessKeyId || !secretAccessKey) {
-    throw new Error("Interview S3 is not configured (INTERVIEW_S3_BUCKET, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY)");
-  }
-  return { bucket, region, accessKeyId, secretAccessKey };
-}
-
-/** Mint a presigned GET URL for the interview recording referenced in metadata. */
-export async function signInterviewRecording(metadata: unknown): Promise<{ url: string; expiresInSec: number }> {
-  const rawUrl = extractRecordingUrl(metadata);
+/** Mint a presigned GET URL for the session's video, with the workspace's own bucket and credentials. */
+export async function signInterviewRecording(ws: WorkspaceId, metadata: unknown): Promise<{ url: string; expiresInSec: number }> {
+  const source = await getRecordingSource(ws);
+  if (!isRecordingSourceReady(source)) throw new RecordingNotFoundError();
+  const rawUrl = extractRecordingUrl(metadata, source.field);
   if (!rawUrl) throw new RecordingNotFoundError();
 
-  const parsed = parseS3HttpUrl(rawUrl);
-  if (!parsed) throw new Error("Invalid interview recording URL in session metadata");
-
-  const cfg = assertInterviewS3Config();
-  if (parsed.bucket !== cfg.bucket) {
-    throw new Error("Recording bucket does not match INTERVIEW_S3_BUCKET");
-  }
+  const parsed = parseS3HttpUrl(rawUrl, source.region);
+  if (!parsed) throw new Error("Invalid recording URL in session metadata");
+  // Only the workspace's own bucket is signed with its credentials.
+  if (parsed.bucket !== source.bucket) throw new RecordingBucketMismatchError();
 
   const client = new S3Client({
-    region: parsed.region || cfg.region,
-    credentials: {
-      accessKeyId: cfg.accessKeyId,
-      secretAccessKey: cfg.secretAccessKey,
-    },
+    region: parsed.region,
+    credentials: { accessKeyId: source.access_key_id, secretAccessKey: source.secret_access_key },
   });
 
   const url = await getSignedUrl(
@@ -82,9 +69,16 @@ export async function signInterviewRecording(metadata: unknown): Promise<{ url: 
   return { url, expiresInSec: PRESIGN_EXPIRES_SEC };
 }
 
+export class RecordingBucketMismatchError extends Error {
+  constructor() {
+    super("recording is not in this workspace's recording bucket");
+    this.name = "RecordingBucketMismatchError";
+  }
+}
+
 export class RecordingNotFoundError extends Error {
   constructor() {
-    super("no interview recording in session metadata");
+    super("no recording for this session");
     this.name = "RecordingNotFoundError";
   }
 }

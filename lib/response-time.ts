@@ -15,7 +15,7 @@ export type StageKey = (typeof STAGE_KEYS)[number];
  *  endpointing wait is a fixed pause, so it is a hatched neutral and the
  *  stages the agent actually spends time on carry the hues. */
 export const STAGES: { key: StageKey; label: string; short: string; color: string; fill: string }[] = [
-  { key: "eot", label: "Waiting for the candidate to finish (fixed pause)", short: "Waiting", color: "var(--rt-wait)", fill: "var(--rt-wait-fill)" },
+  { key: "eot", label: "Waiting for the person to finish (fixed pause)", short: "Waiting", color: "var(--rt-wait)", fill: "var(--rt-wait-fill)" },
   { key: "llm", label: "Model's first word", short: "Model", color: "var(--rt-model)", fill: "var(--rt-model)" },
   { key: "tts", label: "Voice's first audio", short: "Voice", color: "var(--rt-voice)", fill: "var(--rt-voice)" },
   { key: "other", label: "Tools & other", short: "Tools/other", color: "var(--rt-other)", fill: "var(--rt-other)" },
@@ -73,17 +73,12 @@ function itemText(content: unknown): string {
   return "";
 }
 
-export const TOOL_LABELS: Record<string, string> = {
-  handle_out_of_context: "Out of context",
-  handle_profanity: "Profanity detected",
-  handle_prompt_injection: "Prompt injection attempt",
-  postpone_interview: "Candidate tried to postpone",
-  complete_interview: "Interview completed",
-  give_candidate_time: "Gave candidate time",
-};
-export const toolLabel = (name: string) => TOOL_LABELS[name] ?? name;
 
-export function buildActivity(events: RawEvent[], opts: { startedAt?: string | null; endedAt?: string | null; flags?: { type: string; ts: string }[] } = {}): Activity {
+export function buildActivity(
+  events: RawEvent[],
+  opts: { startedAt?: string | null; endedAt?: string | null; flags?: { type: string; ts: string }[]; toolLabel?: (name: string) => string } = {},
+): Activity {
+  const toolLabel = opts.toolLabel ?? ((name: string) => name);
   const sorted = [...events].sort((a, b) => at(a) - at(b));
 
   // ── replies (response time)

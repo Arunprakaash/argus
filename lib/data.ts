@@ -2,7 +2,8 @@ import { db } from "./db";
 import { buildActivity } from "./response-time";
 import { env } from "./env";
 import { priceUsage, usageFromLiveKit, type CostSummary } from "./pricing";
-import { getLiveKitSettings } from "./settings";
+import { getAgentProfile, getLiveKitSettings } from "./settings";
+import { toolLabel } from "./agent-profile";
 import { LIVE_IDLE_MS, liveCutoffIso } from "./live";
 import { periodStart } from "./tz";
 import { signInterviewRecording } from "./interview-recording";
@@ -233,7 +234,7 @@ export async function getSessionDetail(ws: WorkspaceId, id: string, opts: { medi
 
   // Sign the audio + video URLs and price the usage concurrently.
   const rec = (recordings.data ?? [])[0] as { bucket_key?: string } | undefined;
-  const [recordingUrl, video, cost] = await Promise.all([
+  const [recordingUrl, video, cost, profile] = await Promise.all([
     media && rec?.bucket_key
       ? supabase.storage
           .from(env.recordingsBucket())
@@ -241,8 +242,9 @@ export async function getSessionDetail(ws: WorkspaceId, id: string, opts: { medi
           .then(({ data }) => data?.signedUrl ?? null)
       : Promise.resolve(null),
     // No recording, AWS misconfig or invalid URL — page still loads without video.
-    media ? signInterviewRecording(session.metadata).catch(() => null) : Promise.resolve(null),
+    media ? signInterviewRecording(ws, session.metadata).catch(() => null) : Promise.resolve(null),
     getSessionCost(ws, session.metrics),
+    getAgentProfile(ws),
   ]);
   const interviewVideoUrl: string | null = video?.url ?? null;
   const interviewVideoExpiresInSec = video?.expiresInSec ?? 600;
@@ -265,11 +267,14 @@ export async function getSessionDetail(ws: WorkspaceId, id: string, opts: { medi
       startedAt: session.started_at,
       endedAt: session.ended_at,
       flags: (flags.data ?? []) as { type: string; ts: string }[],
+      toolLabel: (name) => toolLabel(profile, name),
     }),
     timeline: (events.data ?? []).map((e: any) => ({ id: e.id, source: e.source, type: e.type, ts: e.ts, summary: eventSummary(e) })),
     toolEvents: toolEvents.data ?? [],
     threads: await loadThreads((annotations.data ?? []) as NoteRow[]),
     cost,
+    /** How to read this workspace's agent (tool labels, judge, coverage). */
+    profile,
   };
 }
 

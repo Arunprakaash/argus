@@ -37,7 +37,7 @@ export function buildAlertLines(ctx: AlertContext): string[] {
     lines.push("");
   }
   if (ctx.notCleanlyCompleted) {
-    lines.push(`Interview not cleanly completed — reason: ${ctx.completionReasonDetail ?? "unknown"}`);
+    lines.push(`Not completed cleanly — reason: ${ctx.completionReasonDetail ?? "unknown"}`);
     lines.push("");
   }
   if (ctx.proctoringFlags.length > 0) {
@@ -57,7 +57,7 @@ export function buildSlackPayload(ctx: AlertContext) {
       if (line.startsWith("🚨")) return line.replace("🚨 ", "🚨 *") + "*";
       if (line.startsWith("Issues detected")) return `*${line}*`;
       if (line.startsWith("Coverage judge")) return `*${line}*`;
-      if (line.startsWith("Interview not cleanly")) return `*${line}*`;
+      if (line.startsWith("Not completed cleanly")) return `*${line}*`;
       if (line.startsWith("Vision proctoring")) return `*${line}*`;
       if (line.startsWith("Room:")) {
         const [room, status] = line.split(" | ");

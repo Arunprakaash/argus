@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { PERMISSIONS } from "@/lib/permissions";
-import { isWorkspaceSettingKey, setWorkspaceSetting } from "@/lib/settings";
+import { isWorkspaceSettingKey, prepareWorkspaceSetting, setWorkspaceSetting } from "@/lib/settings";
 import { isDenied, workspaceForApi } from "@/lib/tenancy";
 
 export const runtime = "nodejs";
@@ -14,7 +14,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ wor
     return NextResponse.json({ error: "Unknown setting." }, { status: 400 });
   }
   try {
-    await setWorkspaceSetting(r.ws.id, key, value);
+    const prepared = await prepareWorkspaceSetting(r.ws.id, key, value);
+    if (!prepared.ok) return NextResponse.json({ error: prepared.error }, { status: 400 });
+    await setWorkspaceSetting(r.ws.id, key, prepared.value);
   } catch (e) {
     return NextResponse.json({ error: (e as Error).message }, { status: 500 });
   }
