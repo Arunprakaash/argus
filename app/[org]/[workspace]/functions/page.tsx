@@ -5,6 +5,7 @@ import { fmtAgo } from "@/lib/format";
 import { startOfDayInTz } from "@/lib/tz";
 import { getRequestTimeZone } from "@/lib/tz-server";
 import { requireWorkspace, type WorkspaceId } from "@/lib/tenancy";
+import { getAgentProfile } from "@/lib/settings";
 import UptimeBars from "./UptimeBars";
 import { LEVEL_TEXT, successRate, type DayRuns } from "./uptime";
 
@@ -130,7 +131,9 @@ const Arrow = ({ label }: { label?: string }) => (
 export default async function FunctionsPage({ params }: { params: Promise<{ org: string; workspace: string }> }) {
   const { org, workspace } = await params;
   const { ws } = await requireWorkspace(org, workspace);
-  const s = await getStats(ws.id, await getRequestTimeZone());
+  const [s, profile] = await Promise.all([getRequestTimeZone().then((tz) => getStats(ws.id, tz)), getAgentProfile(ws.id)]);
+  // The coverage re-check only runs for agents whose profile asks for it.
+  const checks = CHECKS.filter((c) => c.kind !== "coverage_recheck" || profile.coverage);
   const healthy = s.failed === 0;
 
   return (
@@ -154,7 +157,7 @@ export default async function FunctionsPage({ params }: { params: Promise<{ org:
           <Node icon={<BoltIcon size={18} />} title="analyze" sub="Edge function" strong />
           <Arrow />
           <div className="fn-fan">
-            {CHECKS.map((c) => (
+            {checks.map((c) => (
               <span key={c.kind} className="fn-fan-i">{c.icon}{c.label}</span>
             ))}
           </div>
@@ -188,7 +191,7 @@ export default async function FunctionsPage({ params }: { params: Promise<{ org:
               ))}
             </span>
           </div>
-          {CHECKS.map((c) => {
+          {checks.map((c) => {
             const st = s.checks.find((x) => x.kind === c.kind)!;
             const rate = successRate(st.days);
             // Only a failure inside the health window is worth a line; older ones live in the bars.

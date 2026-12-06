@@ -1,7 +1,7 @@
 // The Sia preset must reproduce the review prompt Argus used before profiles
 // existed, word for word. Run: deno test supabase/functions/_shared/
 import { assertEquals } from "jsr:@std/assert@1";
-import { completionSucceeded, flagTypeFor, issueDetectionPrompt, judgeFoundMissing, PRESETS, resolveAgentProfile } from "./agent-profile.ts";
+import { completionSucceeded, flagTypeFor, issueDetectionPrompt, judgeFoundMissing, PRESETS, resolveAgentProfile, validateStoredProfile } from "./agent-profile.ts";
 
 const SIA_SYSTEM_BEFORE_PROFILES = `You are a strict QA reviewer auditing a transcript from SIA (Structured Interview Agent), an AI-powered voice interviewer.
 
@@ -62,4 +62,24 @@ Deno.test("Sia completion, judge and flags behave as before", () => {
   assertEquals(judgeFoundMissing(PRESETS.generic, [{ name: "complete_interview", output: "missing" }]), null);
   assertEquals(flagTypeFor(sia, "handle_profanity"), "profanity");
   assertEquals(flagTypeFor(sia, "complete_interview"), undefined);
+});
+
+Deno.test("saving: unchanged preset stores no overrides; edits store only their section and resolve back", () => {
+  const same = validateStoredProfile({ preset: "sia", profile: PRESETS.sia });
+  assertEquals(same, { ok: true, stored: { version: 1, preset: "sia" } });
+
+  const edited = { ...PRESETS.sia, tools: { end_call: { label: "Call ended", flag: "ended" } } };
+  const r = validateStoredProfile({ preset: "sia", profile: edited });
+  if (!r.ok) throw new Error(r.error);
+  assertEquals(Object.keys(r.stored.overrides ?? {}), ["tools"]);
+  assertEquals(resolveAgentProfile(r.stored), edited);
+});
+
+Deno.test("saving rejects bad input", () => {
+  const bad = (profile: unknown) => validateStoredProfile({ preset: "generic", profile }).ok;
+  assertEquals(validateStoredProfile({ preset: "nope", profile: PRESETS.generic }).ok, false);
+  assertEquals(bad({ ...PRESETS.generic, completion: { tool: "done", failedPattern: "(" } }), false);
+  assertEquals(bad({ ...PRESETS.generic, tools: { "bad name": { label: "x" } } }), false);
+  assertEquals(bad({ ...PRESETS.generic, tools: { ok: { label: "x", flag: "Not Snake" } } }), false);
+  assertEquals(bad({ ...PRESETS.generic, review: { ...PRESETS.generic.review, issues: [] } }), false);
 });

@@ -47,22 +47,6 @@ export const ROOM_EVENT_TYPES = [
   "data_track_unpublished",
 ] as const;
 
-// Tool calls that map to proctoring-style flags (from the agent's structured.py).
-// Captured via the `function_tools_executed` event, not custom hooks.
-export const FLAG_TOOL_NAMES = [
-  "handle_out_of_context",
-  "handle_profanity",
-  "handle_prompt_injection",
-  "postpone_interview",
-] as const;
-
-export const FLAG_TOOL_TO_TYPE: Record<string, string> = {
-  handle_out_of_context: "out_of_context",
-  handle_profanity: "profanity",
-  handle_prompt_injection: "prompt_injection",
-  postpone_interview: "postpone_interview",
-};
-
 // One event envelope. `type` is the verbatim native LiveKit event name.
 export const eventEnvelope = z.object({
   roomName: z.string().min(1),

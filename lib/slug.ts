@@ -38,7 +38,13 @@ export const orgSettingsPath = (orgSlug: string) => orgPath(orgSlug, "/settings"
 /** Connecting AI apps over MCP: one connection covers all your workspaces, so it lives in settings. */
 export const mcpSettingsPath = (orgSlug: string) => `${orgSettingsPath(orgSlug)}/mcp`;
 
-/** A workspace's integrations (alerts, LiveKit, API keys), in org settings; without a workspace, the picker's default. */
-export const integrationsSettingsPath = (orgSlug: string, wsSlug?: string) =>
-  `${orgSettingsPath(orgSlug)}/integrations${wsSlug ? `/${wsSlug}` : ""}`;
+/** Org settings pages that belong to one workspace at a time (with a workspace picker). */
+export type WorkspaceSettingsSection = "integrations" | "agent";
+/** A workspace's page in one of those sections; without a workspace, the picker's default. */
+export const workspaceSettingsPath = (orgSlug: string, section: WorkspaceSettingsSection, wsSlug?: string) =>
+  `${orgSettingsPath(orgSlug)}/${section}${wsSlug ? `/${wsSlug}` : ""}`;
+/** Alerts, LiveKit, API keys. */
+export const integrationsSettingsPath = (orgSlug: string, wsSlug?: string) => workspaceSettingsPath(orgSlug, "integrations", wsSlug);
+/** How Argus reads the workspace's agent, and where its call videos live. */
+export const agentSettingsPath = (orgSlug: string, wsSlug?: string) => workspaceSettingsPath(orgSlug, "agent", wsSlug);
 export const workspacePath = (org: string, ws: string, sub = "") => `/${org}/${ws}${sub}`;

@@ -62,12 +62,12 @@ export default function SessionsFilter({
   const [placeholder, setPlaceholder] = useState("");
 
   const EXAMPLES = [
-    "candidate confused about system design",
-    "who struggled with SQL questions?",
+    "caller sounded confused",
+    "the agent repeated itself",
     "sessions where profanity was handled",
-    "interviews that ended early",
-    "candidate mentioned microservices",
-    "who asked to postpone the interview?",
+    "calls that ended early",
+    "someone asked to talk to a human",
+    "who asked to reschedule?",
   ];
 
   useEffect(() => {

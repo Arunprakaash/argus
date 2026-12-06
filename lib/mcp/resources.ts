@@ -1,6 +1,6 @@
 import { ResourceNotFoundError, ResourceTemplate, type McpServer } from "@modelcontextprotocol/server";
 import { ANALYSIS_KINDS } from "../data";
-import { fmtClock, MARKER_NAME, SLOW_SEC, STAGES, TOOL_LABELS, VERY_SLOW_SEC } from "../response-time";
+import { fmtClock, MARKER_NAME, SLOW_SEC, STAGES, VERY_SLOW_SEC } from "../response-time";
 import type { Principal } from "./auth";
 import { assertWithinRateLimit, recordCall } from "./audit";
 import { mcpConfig } from "./config";
@@ -55,8 +55,9 @@ export function glossary(): string {
     "## Timeline event kinds",
     ...Object.entries(MARKER_NAME).map(([k, v]) => `- \`${k}\`: ${v}`),
     "",
-    "## Agent tools (flags come from these)",
-    ...Object.entries(TOOL_LABELS).map(([k, v]) => `- \`${k}\`: ${v}`),
+    "## Agent tools",
+    "Each workspace's agent profile names its agent's tools, how they read, and which ones raise a flag. " +
+      "get_timeline shows tool calls by those names; list_flags shows the flags they raised.",
     "",
     "## Analysis kinds",
     ...ANALYSIS_KINDS.map((k) => `- \`${k}\``),

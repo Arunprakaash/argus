@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { STAGES, latencyLevel, quantile, fmtSec, fmtClock, toolLabel, SLOW_SEC, type Reply } from "@/lib/response-time";
+import { useToolLabel } from "./agent-profile-context";
+import { STAGES, latencyLevel, quantile, fmtSec, fmtClock, SLOW_SEC, type Reply } from "@/lib/response-time";
 import { useChartTip, InfoTip } from "./ChartTip";
 
 export function LatencyMark({ sec }: { sec: number }) {
@@ -16,6 +17,7 @@ export function LatencyMark({ sec }: { sec: number }) {
 
 /** Small chip for agent turns in the transcript. */
 export function ResponseChip({ reply }: { reply: Reply }) {
+  const toolLabel = useToolLabel();
   const lvl = latencyLevel(reply.e2e);
   const title = STAGES.map((s) => `${s.short} ${fmtSec(reply[s.key], 2)}`).join(" · ") + (reply.tools.length ? ` · tools: ${reply.tools.map(toolLabel).join(", ")}` : "");
   return (
@@ -61,6 +63,7 @@ function StackedBar({ r }: { r: Pick<Reply, "eot" | "llm" | "tts" | "other"> }) 
 type Order = "time" | "slowest";
 
 export default function ResponseTimePanel({ replies, start }: { replies: Reply[]; start?: number }) {
+  const toolLabel = useToolLabel();
   const tip = useChartTip();
   const [open, setOpen] = useState<number | null>(null);
   const [order, setOrder] = useState<Order>("time");

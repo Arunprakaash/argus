@@ -1,5 +1,6 @@
 import * as z from "zod/v4";
-import { LATENCY_LEVELS, latencyLevel, MARKER_KINDS, STAGE_KEYS, SLOW_SEC, toolLabel } from "../../response-time";
+import { LATENCY_LEVELS, latencyLevel, MARKER_KINDS, STAGE_KEYS, SLOW_SEC } from "../../response-time";
+import { toolLabel } from "../../agent-profile";
 import { defineTool, READ_ONLY } from "../define";
 import { PERMISSIONS } from "../../permissions";
 import { SessionId, stageSecondsShape } from "../schemas";
@@ -43,7 +44,7 @@ export default defineTool({
     segments: z.array(z.object({ lane: z.string(), kind: z.string(), from_t: Seconds, to_t: Seconds })).optional(),
   }),
   async run({ session_id, only_slow, from_t, to_t, include_segments }, { ws }) {
-    const { activity: a } = await loadSession(ws, session_id);
+    const { activity: a, profile } = await loadSession(ws, session_id);
     const rel = (epoch: number) => round(epoch - a.start, 1);
     const inWindow = (t: number | null) => t == null || ((from_t === undefined || t >= from_t) && (to_t === undefined || t <= to_t));
     const withText = ws.permissions.includes(PERMISSIONS.transcriptsRead);
@@ -58,7 +59,7 @@ export default defineTool({
         ...stageSeconds(r),
         cause: dominantStage(r),
         level: latencyLevel(r.e2e),
-        tools: r.tools.map(toolLabel),
+        tools: r.tools.map((n) => toolLabel(profile, n)),
         ...(withText ? { candidate_said: clip(r.userText), agent_said: clip(r.text) } : {}),
       }));
 

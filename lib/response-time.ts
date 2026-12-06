@@ -73,17 +73,12 @@ function itemText(content: unknown): string {
   return "";
 }
 
-export const TOOL_LABELS: Record<string, string> = {
-  handle_out_of_context: "Out of context",
-  handle_profanity: "Profanity detected",
-  handle_prompt_injection: "Prompt injection attempt",
-  postpone_interview: "Candidate tried to postpone",
-  complete_interview: "Interview completed",
-  give_candidate_time: "Gave candidate time",
-};
-export const toolLabel = (name: string) => TOOL_LABELS[name] ?? name;
 
-export function buildActivity(events: RawEvent[], opts: { startedAt?: string | null; endedAt?: string | null; flags?: { type: string; ts: string }[] } = {}): Activity {
+export function buildActivity(
+  events: RawEvent[],
+  opts: { startedAt?: string | null; endedAt?: string | null; flags?: { type: string; ts: string }[]; toolLabel?: (name: string) => string } = {},
+): Activity {
+  const toolLabel = opts.toolLabel ?? ((name: string) => name);
   const sorted = [...events].sort((a, b) => at(a) - at(b));
 
   // ── replies (response time)

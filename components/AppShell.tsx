@@ -11,11 +11,11 @@ import KeyboardShortcuts from "./KeyboardShortcuts";
 import WorkspaceSwitcher, { type SwitcherOrg } from "./WorkspaceSwitcher";
 import { BreadcrumbProvider } from "./breadcrumb-context";
 import { TimeZoneProvider } from "./timezone";
-import { ArrowLeftIcon, ChartIcon, CodeIcon, GearIcon, GridIcon, LinkIcon, ListIcon, PlugIcon, UsersIcon } from "./icons";
+import { ArrowLeftIcon, BotIcon, ChartIcon, CodeIcon, GearIcon, GridIcon, LinkIcon, ListIcon, PlugIcon, UsersIcon } from "./icons";
 
 const NAV_ICONS = {
   sessions: ListIcon, analytics: ChartIcon, integrations: LinkIcon, mcp: PlugIcon, functions: CodeIcon,
-  settings: GearIcon, members: UsersIcon, workspaces: GridIcon, back: ArrowLeftIcon,
+  settings: GearIcon, members: UsersIcon, workspaces: GridIcon, agent: BotIcon, back: ArrowLeftIcon,
 } as const;
 export type NavIcon = keyof typeof NAV_ICONS;
 export type NavItem = { href: string; label: string; icon: NavIcon; /** Also active on these path prefixes. */ also?: string[]; exact?: boolean };

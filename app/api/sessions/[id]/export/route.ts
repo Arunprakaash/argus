@@ -4,7 +4,8 @@ import { PERMISSIONS } from "@/lib/permissions";
 import { getSessionDetail } from "@/lib/data";
 import { fmtDuration, fmtDate, titleCase } from "@/lib/format";
 import { fmtUsd } from "@/lib/cost";
-import { fmtClock, fmtSec, latencyLevel, MARKER_NAME, STAGES, toolLabel, type Reply } from "@/lib/response-time";
+import { fmtClock, fmtSec, latencyLevel, MARKER_NAME, STAGES, type Reply } from "@/lib/response-time";
+import { toolLabel } from "@/lib/agent-profile";
 import { replyStats, round } from "@/lib/mcp/shape";
 import { noteText } from "@/lib/notes";
 import * as XLSX from "xlsx";
@@ -32,6 +33,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   const LEVEL = { ok: "OK", slow: "Slow", very_slow: "Very slow" } as const;
   const missing: string[] = coverage?.missing ?? [];
   const fixedQ: string[] = s.fixed_questions ?? [];
+  const hasCoverage = data.profile.coverage && fixedQ.length > 0;
+  const hasJudge = !!data.profile.judge;
 
   const wb = XLSX.utils.book_new();
 
@@ -48,7 +51,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     ["Started At", s.started_at ? fmtDate(s.started_at) : ""],
     ["Ended At", s.ended_at ? fmtDate(s.ended_at) : ""],
     ["Duration", s.duration_sec ? fmtDuration(s.duration_sec) : ""],
-    ["Questions Coverage", fixedQ.length ? `${fixedQ.length - missing.length} / ${fixedQ.length} asked` : ""],
+    ...(hasCoverage ? [["Questions Coverage", `${fixedQ.length - missing.length} / ${fixedQ.length} asked`]] : []),
     ["Issues Detected", issues?.findings?.length ?? 0],
     ["Flags", data.flags.length],
     ["Agent Replies", rt.replies],
@@ -56,7 +59,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     ["P90 Response Time", replies.length ? fmtSec(rt.p90_sec) : ""],
     ["Slow Replies", replies.length ? `${rt.slow} (${rt.very_slow} very slow)` : ""],
     ["Session Cost", data.cost.totalUsd != null ? fmtUsd(data.cost.totalUsd) : ""],
-    ["Judge Verdict", coverage?.agreesWithAgent === true ? "✓ Correct" : coverage?.agreesWithAgent === false ? "✗ Disagreed" : "—"],
+    ...(hasJudge ? [["Judge Verdict", coverage?.agreesWithAgent === true ? "✓ Correct" : coverage?.agreesWithAgent === false ? "✗ Disagreed" : "—"]] : []),
     ["Session ID", s.id],
   ];
   const wsSummary = XLSX.utils.aoa_to_sheet(summaryRows);
@@ -91,7 +94,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     for (const r of replies) {
       rRows.push([
         r.n, sinceStart(r.at), round(r.e2e) ?? "", ...STAGES.map((st) => round(r[st.key]) ?? ""),
-        LEVEL[latencyLevel(r.e2e)], r.tools.map(toolLabel).join(", "), r.userText, r.text,
+        LEVEL[latencyLevel(r.e2e)], r.tools.map((n) => toolLabel(data.profile, n)).join(", "), r.userText, r.text,
       ]);
     }
     const wsR = XLSX.utils.aoa_to_sheet(rRows);

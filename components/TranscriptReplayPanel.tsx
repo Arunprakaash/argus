@@ -3,7 +3,8 @@
 import { LocalTime } from "@/components/timezone";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { fmtTimecode, titleCase } from "@/lib/format";
-import { FLAG_TOOL_TO_TYPE } from "@/lib/schema";
+import { flagTypeFor, toolLabel, type AgentProfile } from "@/lib/agent-profile";
+import { useAgentProfile, useToolLabel } from "./agent-profile-context";
 import { ResponseChip } from "./ResponseTimePanel";
 import type { Reply } from "@/lib/response-time";
 
@@ -36,13 +37,6 @@ type OverlayBox = {
 const BOX_LEAD_SEC = 0.25;
 const BOX_HOLD_SEC = 3;
 
-const TOOL_LABELS: Record<string, string> = {
-  handle_out_of_context: "Out of context",
-  handle_profanity: "Profanity detected",
-  handle_prompt_injection: "Prompt injection attempt",
-  postpone_interview: "Candidate tried to postpone",
-  complete_interview: "Interview completed",
-};
 const TOOL_COLOR = "var(--muted)";
 
 type MergedItem =
@@ -265,7 +259,7 @@ function VisionBboxOverlay({
   );
 }
 
-function buildTimelineMarkers(flags: ReplayFlag[], merged: MergedItem[]): TimelineMarker[] {
+function buildTimelineMarkers(flags: ReplayFlag[], merged: MergedItem[], profile: AgentProfile): TimelineMarker[] {
   const markers: TimelineMarker[] = flags.map((f) => ({
     id: `flag-${f.id}`,
     label: titleCase(f.type),
@@ -275,11 +269,11 @@ function buildTimelineMarkers(flags: ReplayFlag[], merged: MergedItem[]): Timeli
 
   for (const item of merged) {
     if (item._kind !== "tool") continue;
-    const flagType = FLAG_TOOL_TO_TYPE[item.name];
+    const flagType = flagTypeFor(profile, item.name);
     if (flagType && flags.some((f) => f.type === flagType && f.ts === item.ts)) continue;
     markers.push({
       id: itemKey(item),
-      label: TOOL_LABELS[item.name] ?? titleCase(item.name),
+      label: toolLabel(profile, item.name),
       ts: item.ts,
     });
   }
@@ -568,6 +562,7 @@ function FlagTimeline({
 
 function ToolCallRow({ item, active }: { item: Extract<MergedItem, { _kind: "tool" }>; active: boolean }) {
   const [open, setOpen] = useState(false);
+  const label = useToolLabel();
   const c = TOOL_COLOR;
   return (
     <div className={`replay-tool${active ? " active" : ""}`} data-replay-key={itemKey(item)}>
@@ -581,7 +576,7 @@ function ToolCallRow({ item, active }: { item: Extract<MergedItem, { _kind: "too
         }}
       >
         <span style={{ color: c, fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", flexShrink: 0 }}>Tool call</span>
-        <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--text)" }}>{TOOL_LABELS[item.name] ?? item.name}</span>
+        <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--text)" }}>{label(item.name)}</span>
         <span className="ts" style={{ marginLeft: "auto" }}><LocalTime iso={item.ts} /></span>
         <span style={{ color: "var(--muted)", fontSize: 10 }}>{open ? "▲" : "▼"}</span>
       </div>
@@ -632,7 +627,8 @@ export default function TranscriptReplayPanel({
 }) {
   const merged = useMemo(() => mergeTranscript(transcript, toolEvents), [transcript, toolEvents]);
   const anchor = useMemo(() => anchorMs(startedAt, merged), [startedAt, merged]);
-  const timelineMarkers = useMemo(() => buildTimelineMarkers(flags, merged), [flags, merged]);
+  const profile = useAgentProfile();
+  const timelineMarkers = useMemo(() => buildTimelineMarkers(flags, merged, profile), [flags, merged, profile]);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);

@@ -78,30 +78,30 @@ observer.set_metadata(
     agent_name=metadata["agent_name"],
     interview_type=metadata["interview_type"],
     fixed_questions=[q["question_text"] for q in metadata.get("fixed_questions", [])],
-    raw=metadata,  # must include recording_url (S3 HTTPS URL) for video playback in Argus
+    raw=metadata,  # include the call video's S3 URL here for playback in Argus
 )
 observer.attach(session, ctx)   # registers native @session.on / @ctx.room.on listeners
 ```
 
-**Interview video playback:** if job metadata includes `recording_url` (full S3 HTTPS URL, e.g.
-`https://interview-devs.s3.us-east-1.amazonaws.com/...mp4`), Argus presigns it for the
-dashboard player. Set on the backend:
+**Agent profile:** each workspace tells Argus how to read its agent under
+**Settings → Agent**: which tool calls are flags, which call marks the session complete,
+whether the agent judges its own question coverage, and the rules the AI review checks.
+Start from a preset (Sia, or Generic for any voice agent) and edit on top of it.
 
-```bash
-INTERVIEW_S3_BUCKET=interview-devs
-INTERVIEW_S3_REGION=us-east-1
-AWS_ACCESS_KEY_ID=
-AWS_SECRET_ACCESS_KEY=
-```
+**Call video playback:** if job metadata includes the video's S3 URL (by default under
+`recording_url`, e.g. `https://my-call-videos.s3.us-east-1.amazonaws.com/...mp4`), Argus
+presigns it for the dashboard player. Each workspace sets its bucket, region, metadata
+field and a read-only access key (`s3:GetObject` on that bucket) under **Settings → Agent**.
+The key is stored server-side in `workspace_settings` (service role only) and never sent
+back to the browser.
 
-Credentials stay in env only — never in the database.
-
-Encode interview MP4s with `ffmpeg -movflags +faststart` so playback starts quickly
+Encode call MP4s with `ffmpeg -movflags +faststart` so playback starts quickly
 (moov atom at the front of the file). Argus presigns the object as-is; it cannot relocate
 the moov atom server-side.
 
-The SDK captures the judge's decision and proctoring flags from the native
-`function_tools_executed` events — **no wiring into `_judge_questions_coverage`**.
+The SDK captures tool calls (the judge's decision, flag tools) and proctoring flags from
+the native `function_tools_executed` events; the workspace's agent profile decides what
+they mean. No wiring into the agent's own tools.
 
 ## Auth (dashboard sign-in)
 

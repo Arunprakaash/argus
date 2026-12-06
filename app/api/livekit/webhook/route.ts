@@ -59,7 +59,7 @@ export async function POST(req: Request) {
           .is("ended_at", null);
         // The room is gone, so nothing is in progress any more. If the agent never
         // reported a close (crash, dropped final batch), end it as abandoned. A late
-        // complete_interview batch still upgrades it to completed in ingest.
+        // completion-tool batch (see the workspace's agent profile) still upgrades it to completed in ingest.
         await supabase
           .from("sessions")
           .update({ status: "abandoned", completion_reason: "room_finished" })

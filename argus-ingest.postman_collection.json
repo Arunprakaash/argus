@@ -140,7 +140,7 @@
                 "interview-recording"
               ]
             },
-            "description": "Returns a short-lived presigned URL for the interview video stored in AWS S3. Reads metadata.recording_url (S3 HTTPS URL). Requires INTERVIEW_S3_BUCKET, INTERVIEW_S3_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY. 404 if no recording in metadata; 401 without auth."
+            "description": "Returns a short-lived presigned URL for the call video in the workspace's S3 bucket. Reads the S3 HTTPS URL from the session metadata field set in Settings → Agent (default recording_url), and signs it with that workspace's key. 404 if the workspace has no recording source or the session no video; 403 if the URL is in another bucket; 401 without auth."
           },
           "response": []
         }

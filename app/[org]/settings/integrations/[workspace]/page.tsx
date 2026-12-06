@@ -4,6 +4,7 @@ import {
   getLiveKitSettings,
   getSemanticSearchSettings,
   getSlackSettings,
+  getAgentProfile,
 } from "@/lib/settings";
 import { listApiKeys } from "@/lib/api-key";
 import { getPriceCatalog } from "@/lib/pricing";
@@ -28,7 +29,7 @@ export default async function IntegrationsPage({ params }: { params: Promise<{ o
     );
   }
 
-  const [slack, email, webhook, livekit, semanticSearch, apiKeys, catalog] = await Promise.all([
+  const [slack, email, webhook, livekit, semanticSearch, apiKeys, catalog, profile] = await Promise.all([
     getSlackSettings(ws.id),
     getEmailSettings(ws.id),
     getGenericWebhookSettings(ws.id),
@@ -36,6 +37,7 @@ export default async function IntegrationsPage({ params }: { params: Promise<{ o
     getSemanticSearchSettings(ws.id),
     listApiKeys(ws.id),
     getPriceCatalog(),
+    getAgentProfile(ws.id),
   ]);
 
   return (
@@ -49,6 +51,7 @@ export default async function IntegrationsPage({ params }: { params: Promise<{ o
       livekitPlans={catalog?.plans ?? []}
       semanticSearch={semanticSearch}
       apiKeys={apiKeys}
+      hasJudge={profile.coverage && !!profile.judge}
     />
     </WorkspaceProvider>
   );

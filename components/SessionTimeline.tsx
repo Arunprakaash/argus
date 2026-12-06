@@ -2,7 +2,8 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, type PointerEvent as RPointerEvent } from "react";
 import { LocalTime } from "@/components/timezone";
-import { STAGES, latencyLevel, fmtSec, fmtClock, toolLabel, MARKER_KINDS, MARKER_NAME, type Activity, type Marker } from "@/lib/response-time";
+import { useToolLabel } from "./agent-profile-context";
+import { STAGES, latencyLevel, fmtSec, fmtClock, MARKER_KINDS, MARKER_NAME, type Activity, type Marker } from "@/lib/response-time";
 import { useChartTip } from "./ChartTip";
 
 type LogEvent = { id: string | number; source: string; type: string; ts: string; summary?: string };
@@ -59,6 +60,7 @@ function niceStep(pxPerSec: number): number {
 }
 
 export default function SessionTimeline({ activity, events }: { activity: Activity; events: LogEvent[] }) {
+  const toolLabel = useToolLabel();
   const tip = useChartTip();
   const trackRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(800);
