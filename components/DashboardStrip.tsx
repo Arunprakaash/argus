@@ -48,7 +48,7 @@ function CostTip({ llm, tts, stt, total }: { llm: ModelUsageStat[]; tts: TtsUsag
 
 function Label({ children, tip, tipAlign }: { children: string; tip?: React.ReactNode; tipAlign?: "start" | "end" }) {
   return (
-    <div className="st-l" style={{ display: "flex", alignItems: "center", gap: 5 }}>
+    <div className="st-l" style={{ display: "flex", alignItems: "center", gap: 5, lineHeight: 1, minHeight: 17 }}>
       {children}
       {tip && <Tooltip tip={tip} align={tipAlign}><InfoIcon /></Tooltip>}
     </div>
