@@ -887,7 +887,8 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--accen
 .rt-wf-nums span { display: inline-flex; align-items: center; gap: 6px; }
 .rt-wf-nums b { color: var(--text); font-variant-numeric: tabular-nums; }
 
-.tl .verdict-strip { margin-top: 0; }
+.tl { display: flex; flex-direction: column; gap: 16px; }
+.tl .verdict-strip { margin: 0; }
 .tl-hint { font-size: 12px; font-weight: 400; color: var(--muted-2); }
 .tl-zoomed { display: inline-flex; align-items: center; gap: 10px; font-size: 12px; }
 .tl-range { color: var(--muted); font-variant-numeric: tabular-nums; }
