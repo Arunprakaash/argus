@@ -22,6 +22,7 @@ export type SessionRow = {
   duration_sec: number | null;
   created_at: string;
   note_count: number;
+  flag_count: number;
 };
 
 export type ModelUsageStat = {
@@ -54,11 +55,28 @@ export type DashboardStats = {
 
 export const PAGE_SIZE = 9;
 
+export const SESSION_STATUSES = ["active", "completed", "abandoned"] as const;
+export type SessionStatus = (typeof SESSION_STATUSES)[number];
+
+/** Allowed values of analyses.kind — mirrors the check constraint in 0001_init.sql. */
+export const ANALYSIS_KINDS = ["coverage_recheck", "issue_detection", "completion", "quality"] as const;
+export type AnalysisKind = (typeof ANALYSIS_KINDS)[number];
+
 export type SessionFilters = {
   page?: number;
+  /** Rows per page; defaults to the dashboard's PAGE_SIZE. */
+  pageSize?: number;
+  /** Explicit row offset; overrides `page`. */
+  offset?: number;
   q?: string;
   status?: string;
   period?: string;
+  /** Absolute bounds (ISO); `from` overrides `period`. */
+  from?: string;
+  to?: string;
+  /** Only sessions with at least one flag (of `flagType`, when set). */
+  withFlags?: boolean;
+  flagType?: string;
   /** Reviewer's IANA timezone; "today" means their local day. */
   tz?: string;
 };
@@ -71,14 +89,15 @@ function sanitizeSearch(q: string): string {
 export async function listSessions(
   filters: SessionFilters = {},
 ): Promise<{ sessions: SessionRow[]; total: number }> {
-  const { page = 1, q, status, period, tz = "UTC" } = filters;
-  const from = (page - 1) * PAGE_SIZE;
-  const to = from + PAGE_SIZE - 1;
+  const { page = 1, pageSize = PAGE_SIZE, q, status, period, tz = "UTC" } = filters;
+  const from = filters.offset ?? (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+  const flagJoin = filters.withFlags || filters.flagType ? ", matched_flags:flags!inner(type)" : "";
 
   let query = db()
     .from("sessions")
     .select(
-      "id, room_name, status, completion_reason, candidate_name, agent_name, interview_type, started_at, ended_at, duration_sec, created_at, annotations(count)",
+      `id, room_name, status, completion_reason, candidate_name, agent_name, interview_type, started_at, ended_at, duration_sec, created_at, annotations(count), flags(count)${flagJoin}`,
       { count: "exact" },
     )
     .order("created_at", { ascending: false })
@@ -92,20 +111,27 @@ export async function listSessions(
   if (status === "active") {
     // Same definition as the "in progress" banner: still reporting, not ended.
     query = query.eq("status", "active").is("ended_at", null).gte("updated_at", liveCutoffIso());
-  } else if (status && ["completed", "abandoned"].includes(status)) {
+  } else if (status && (SESSION_STATUSES as readonly string[]).includes(status)) {
     query = query.eq("status", status);
   }
 
-  const since = periodStart(period, tz);
+  const since = filters.from ? new Date(filters.from) : periodStart(period, tz);
   if (since) query = query.gte("created_at", since.toISOString());
+  if (filters.to) query = query.lte("created_at", new Date(filters.to).toISOString());
+  if (filters.flagType) query = query.eq("matched_flags.type", filters.flagType);
 
   const { data, count, error } = await query;
   if (error) throw new Error(`listSessions: ${error.message}`);
   const sessions: SessionRow[] = (data ?? []).map((row) => {
-    const { annotations, ...session } = row as typeof row & { annotations?: { count: number }[] };
+    const { annotations, flags, matched_flags: _matched, ...session } = row as unknown as Record<string, unknown> & {
+      annotations?: { count: number }[];
+      flags?: { count: number }[];
+      matched_flags?: unknown;
+    };
     return {
-      ...session,
+      ...(session as unknown as Omit<SessionRow, "note_count" | "flag_count">),
       note_count: annotations?.[0]?.count ?? 0,
+      flag_count: flags?.[0]?.count ?? 0,
     };
   });
   return { sessions, total: count ?? 0 };
@@ -198,7 +224,8 @@ export async function getDashboardStats(
   };
 }
 
-export async function getSessionDetail(id: string) {
+export async function getSessionDetail(id: string, opts: { media?: boolean } = {}) {
+  const { media = true } = opts;
   const supabase = db();
   // All reads are keyed by id, so issue them together instead of session-first.
   const [sessionRes, turns, flags, analyses, recordings, events, toolEvents, annotations] = await Promise.all([
@@ -235,14 +262,14 @@ export async function getSessionDetail(id: string) {
   // Sign the audio + video URLs concurrently.
   const rec = (recordings.data ?? [])[0] as { bucket_key?: string } | undefined;
   const [recordingUrl, video] = await Promise.all([
-    rec?.bucket_key
+    media && rec?.bucket_key
       ? supabase.storage
           .from(env.recordingsBucket())
           .createSignedUrl(rec.bucket_key, 600)
           .then(({ data }) => data?.signedUrl ?? null)
       : Promise.resolve(null),
     // No recording, AWS misconfig or invalid URL — page still loads without video.
-    signInterviewRecording(session.metadata).catch(() => null),
+    media ? signInterviewRecording(session.metadata).catch(() => null) : Promise.resolve(null),
   ]);
   const interviewVideoUrl: string | null = video?.url ?? null;
   const interviewVideoExpiresInSec = video?.expiresInSec ?? 600;
@@ -330,4 +357,63 @@ export async function getResponseTimeStats(
     return null;
   }
   return data as ResponseTimeStats;
+}
+
+export type FlagRow = {
+  session_id: string;
+  candidate_name: string | null;
+  type: string;
+  ts: string | null;
+  data: Record<string, unknown> | null;
+  session_started_at: string | null;
+};
+
+/** Flags across sessions, newest first, with per-type counts for the same window. */
+export async function listFlags(opts: { type?: string; period?: string; tz?: string; limit: number; offset?: number }): Promise<{
+  flags: FlagRow[];
+  counts: { type: string; count: number }[];
+  total: number;
+}> {
+  const tz = opts.tz ?? "UTC";
+  const since = periodStart(opts.period, tz);
+  const offset = opts.offset ?? 0;
+
+  let query = db()
+    .from("flags")
+    .select("session_id, type, ts, data, sessions!inner(candidate_name, started_at)", { count: "exact" })
+    .order("ts", { ascending: false, nullsFirst: false })
+    .range(offset, offset + opts.limit - 1);
+  if (opts.type) query = query.eq("type", opts.type);
+  if (since) query = query.gte("ts", since.toISOString());
+
+  const [rows, counts] = await Promise.all([
+    query,
+    db().rpc("flag_counts", { p_from: since ? since.toISOString() : null }),
+  ]);
+  if (rows.error) throw new Error(`listFlags: ${rows.error.message}`);
+  if (counts.error) throw new Error(`flag_counts: ${counts.error.message}`);
+
+  const flags: FlagRow[] = (rows.data ?? []).map((r) => {
+    const row = r as unknown as { session_id: string; type: string; ts: string | null; data: Record<string, unknown> | null; sessions: { candidate_name: string | null; started_at: string | null } };
+    return {
+      session_id: row.session_id,
+      candidate_name: row.sessions?.candidate_name ?? null,
+      type: row.type,
+      ts: row.ts,
+      data: row.data,
+      session_started_at: row.sessions?.started_at ?? null,
+    };
+  });
+  return {
+    flags,
+    counts: ((counts.data ?? []) as { type: string; n: number }[]).map((c) => ({ type: c.type, count: Number(c.n) })),
+    total: rows.count ?? 0,
+  };
+}
+
+/** The user's Argus role from public.profiles, or null when they have no profile. */
+export async function getUserRole(userId: string): Promise<string | null> {
+  const { data, error } = await db().from("profiles").select("role").eq("id", userId).maybeSingle();
+  if (error) throw new Error(`getUserRole: ${error.message}`);
+  return (data?.role as string | undefined) ?? null;
 }

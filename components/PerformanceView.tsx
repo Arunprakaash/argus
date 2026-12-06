@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ResponseTimeStats } from "@/lib/data";
 import { STAGES, fmtSec, SLOW_SEC } from "@/lib/response-time";
 import { useChartTip, InfoTip } from "./ChartTip";
+import { displayName } from "@/lib/format";
 
 function useWidth<T extends HTMLElement>() {
   const ref = useRef<T>(null);
@@ -147,8 +148,7 @@ function Breakdown({ stats }: { stats: ResponseTimeStats }) {
   );
 }
 
-const niceName = (n: string | null) =>
-  !n ? "Unknown" : n === n.toUpperCase() ? n.toLowerCase().replace(/\b\p{L}/gu, (c) => c.toUpperCase()) : n;
+const niceName = (n: string | null) => displayName(n) ?? "Unknown";
 
 /* ── Slowest sessions: name + one number + a bar to compare ──────────────── */
 function Slowest({ worst }: { worst: ResponseTimeStats["worst"] }) {

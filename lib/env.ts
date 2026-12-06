@@ -10,7 +10,17 @@ function optional(name: string, fallback = ""): string {
   return process.env[name] ?? fallback;
 }
 
+/** Public origin of this deployment: ARGUS_APP_URL, else Vercel's production host. */
+function appUrl(): string {
+  const explicit = process.env.ARGUS_APP_URL;
+  if (explicit) return explicit.replace(/\/+$/, "");
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  if (vercel) return `https://${vercel}`;
+  throw new Error("Missing required env var: ARGUS_APP_URL");
+}
+
 export const env = {
+  appUrl,
   supabaseUrl: () => required("SUPABASE_URL"),
   supabaseServiceRoleKey: () => required("SUPABASE_SERVICE_ROLE_KEY"),
 
@@ -32,4 +42,12 @@ export const env = {
   interviewS3Region: () => optional("INTERVIEW_S3_REGION", "us-east-1"),
   awsAccessKeyId: () => optional("AWS_ACCESS_KEY_ID", ""),
   awsSecretAccessKey: () => optional("AWS_SECRET_ACCESS_KEY", ""),
+
+  openaiApiKey: () => required("OPENAI_API_KEY"),
 };
+
+/** Positive integer env var with a default; invalid values fall back. */
+export function intEnv(name: string, fallback: number): number {
+  const n = Number(process.env[name]);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+}

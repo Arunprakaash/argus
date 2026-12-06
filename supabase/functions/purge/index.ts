@@ -3,7 +3,9 @@
 // than RETENTION_DAYS (default 90):
 //   1. Removes recording objects from Supabase Storage
 //   2. Deletes sessions rows — all child tables cascade automatically
-//      (events, transcript_turns, flags, analyses, annotations, recordings)
+//      (events, transcript_turns, flags, analyses, annotations, recordings,
+//      mcp_calls about those sessions)
+//   3. Deletes MCP audit rows (mcp_calls) older than the same cutoff
 //
 // Auth: deployed with verify_jwt=false because the cron job sends the
 // project's sb_secret_… key, which is not a JWT, so the gateway's JWT check
@@ -84,8 +86,20 @@ Deno.serve(async (req) => {
     .flatMap((s: any) => (s.recordings ?? []).map((r: any) => r.bucket_key))
     .filter(Boolean) as string[];
 
+  // MCP audit rows not tied to a session don't cascade; age them out here.
+  let mcpCalls = 0;
+  {
+    const q = supabase.from("mcp_calls");
+    const { error, count } = dryRun
+      ? await q.select("id", { count: "exact", head: true }).lt("created_at", cutoff.toISOString())
+      : await q.delete({ count: "exact" }).lt("created_at", cutoff.toISOString());
+    if (error) console.error("mcp_calls purge error:", error.message);
+    mcpCalls = count ?? 0;
+  }
+
   if (dryRun || !sessionIds.length) {
     return json({
+      mcpCalls,
       dryRun,
       retentionDays: RETENTION_DAYS,
       cutoff: cutoff.toISOString(),
@@ -124,6 +138,7 @@ Deno.serve(async (req) => {
   );
   return json({
     purged,
+    mcpCalls,
     retentionDays: RETENTION_DAYS,
     cutoff: cutoff.toISOString(),
     storageKeysDeleted: bucketKeys.length,
