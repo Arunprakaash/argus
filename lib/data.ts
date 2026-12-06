@@ -1,8 +1,8 @@
 import { db } from "./db";
 import { buildActivity } from "./response-time";
 import { env } from "./env";
-import { ModelInfoMap } from "llm-info";
-import { ttsCostUsd, sttCostUsd } from "./cost";
+import { priceUsage, usageFromLiveKit, type CostSummary } from "./pricing";
+import { getLiveKitSettings } from "./settings";
 import { LIVE_IDLE_MS, liveCutoffIso } from "./live";
 import { periodStart } from "./tz";
 import { signInterviewRecording } from "./interview-recording";
@@ -25,17 +25,6 @@ export type SessionRow = {
   flag_count: number;
 };
 
-export type ModelUsageStat = {
-  model: string;
-  inputTokens: number;
-  outputTokens: number;
-  costUsd: number;
-  inputPricePerM: number;
-  outputPricePerM: number;
-};
-export type TtsUsageStat = { model: string; chars: number; costUsd: number; pricePerMChars: number };
-export type SttUsageStat = { durationSec: number; costUsd: number; pricePerMin: number };
-
 export type DashboardStats = {
   total: number;
   completed: number;
@@ -43,14 +32,7 @@ export type DashboardStats = {
   active: number;
   withIssues: number;
   avgDurationSec: number | null;
-  totalInputTokens: number;
-  totalOutputTokens: number;
-  totalTtsChars: number;
-  totalSttSec: number;
-  estimatedCostUsd: number;
-  llmByModel: ModelUsageStat[];
-  ttsByModel: TtsUsageStat[];
-  sttStats: SttUsageStat;
+  cost: CostSummary;
 };
 
 export const PAGE_SIZE = 9;
@@ -141,6 +123,7 @@ type UsageRow = {
   type: string;
   model: string | null;
   input_tokens: number;
+  cached_tokens?: number;
   output_tokens: number;
   characters: number;
   audio_sec: number;
@@ -156,59 +139,37 @@ type StatsRpc = {
   usage: UsageRow[];
 };
 
-// Aggregation happens in Postgres (public.dashboard_stats); only pricing is
-// applied here because model prices live in the llm-info package.
+/** Costs use the plan chosen in Integrations → LiveKit. */
+const costPlan = async () => (await getLiveKitSettings()).plan;
+
+// Aggregation happens in Postgres (public.dashboard_stats); pricing comes from
+// LiveKit's published price list (lib/pricing.ts).
 export async function getDashboardStats(
   opts: { period?: string; tz?: string } = {},
 ): Promise<DashboardStats> {
   const since = periodStart(opts.period, opts.tz ?? "UTC");
-  const { data, error } = await db().rpc("dashboard_stats", {
-    p_from: since ? since.toISOString() : null,
-    p_idle: `${LIVE_IDLE_MS / 1000} seconds`,
-  });
+  const [{ data, error }, plan] = await Promise.all([
+    db().rpc("dashboard_stats", {
+      p_from: since ? since.toISOString() : null,
+      p_idle: `${LIVE_IDLE_MS / 1000} seconds`,
+    }),
+    costPlan(),
+  ]);
   if (error) throw new Error(`dashboard_stats: ${error.message}`);
   const r = data as StatsRpc;
 
-  let totalInputTokens = 0, totalOutputTokens = 0, totalTtsChars = 0, totalSttSec = 0;
-  let estimatedCostUsd = 0;
-  const llmMap: Record<string, ModelUsageStat> = {};
-  const ttsMap: Record<string, TtsUsageStat> = {};
-  let sttCost = 0;
-
-  for (const u of r.usage ?? []) {
-    const inp = Number(u.input_tokens) || 0;
-    const out = Number(u.output_tokens) || 0;
-    const chars = Number(u.characters) || 0;
-    const secs = Number(u.audio_sec) || 0;
-    if (u.type === "llm_usage") {
-      const model = u.model ?? "unknown";
-      const info = (ModelInfoMap as Record<string, any>)[model];
-      const inPrice = info?.pricePerMillionInputTokens ?? 0;
-      const outPrice = info?.pricePerMillionOutputTokens ?? 0;
-      const cost = (inp * inPrice + out * outPrice) / 1_000_000;
-      totalInputTokens += inp;
-      totalOutputTokens += out;
-      estimatedCostUsd += cost;
-      const m = (llmMap[model] ??= { model, inputTokens: 0, outputTokens: 0, costUsd: 0, inputPricePerM: inPrice, outputPricePerM: outPrice });
-      m.inputTokens += inp;
-      m.outputTokens += out;
-      m.costUsd += cost;
-    } else if (u.type === "tts_usage") {
-      const model = u.model ?? "tts-1";
-      const pricePerMChars = model.includes("hd") ? 30 : 15;
-      const cost = ttsCostUsd(model, chars);
-      totalTtsChars += chars;
-      estimatedCostUsd += cost;
-      const m = (ttsMap[model] ??= { model, chars: 0, costUsd: 0, pricePerMChars });
-      m.chars += chars;
-      m.costUsd += cost;
-    } else if (u.type === "stt_usage") {
-      const cost = sttCostUsd(secs);
-      totalSttSec += secs;
-      sttCost += cost;
-      estimatedCostUsd += cost;
-    }
-  }
+  const cost = await priceUsage(
+    (r.usage ?? []).map((u) => ({
+      type: u.type,
+      model: u.model ?? "unknown",
+      inputTokens: Number(u.input_tokens) || 0,
+      cachedTokens: Number(u.cached_tokens) || 0,
+      outputTokens: Number(u.output_tokens) || 0,
+      characters: Number(u.characters) || 0,
+      audioSec: Number(u.audio_sec) || 0,
+    })),
+    plan,
+  );
 
   return {
     total: Number(r.total) || 0,
@@ -217,11 +178,14 @@ export async function getDashboardStats(
     active: Number(r.active) || 0,
     withIssues: Number(r.with_issues) || 0,
     avgDurationSec: r.avg_duration_sec != null ? Number(r.avg_duration_sec) : null,
-    totalInputTokens, totalOutputTokens, totalTtsChars, totalSttSec, estimatedCostUsd,
-    llmByModel: Object.values(llmMap),
-    ttsByModel: Object.values(ttsMap),
-    sttStats: { durationSec: totalSttSec, costUsd: sttCost, pricePerMin: 0.0059 },
+    cost,
   };
+}
+
+/** One session's cost from the usage LiveKit reported for it. */
+export async function getSessionCost(metrics: { model_usage?: unknown } | null): Promise<CostSummary> {
+  const usage = Array.isArray(metrics?.model_usage) ? (metrics!.model_usage as Record<string, unknown>[]) : [];
+  return priceUsage(usage.map(usageFromLiveKit), await costPlan());
 }
 
 export async function getSessionDetail(id: string, opts: { media?: boolean } = {}) {
@@ -259,9 +223,9 @@ export async function getSessionDetail(id: string, opts: { media?: boolean } = {
   const session = sessionRes.data;
   if (!session) return null;
 
-  // Sign the audio + video URLs concurrently.
+  // Sign the audio + video URLs and price the usage concurrently.
   const rec = (recordings.data ?? [])[0] as { bucket_key?: string } | undefined;
-  const [recordingUrl, video] = await Promise.all([
+  const [recordingUrl, video, cost] = await Promise.all([
     media && rec?.bucket_key
       ? supabase.storage
           .from(env.recordingsBucket())
@@ -270,6 +234,7 @@ export async function getSessionDetail(id: string, opts: { media?: boolean } = {
       : Promise.resolve(null),
     // No recording, AWS misconfig or invalid URL — page still loads without video.
     media ? signInterviewRecording(session.metadata).catch(() => null) : Promise.resolve(null),
+    getSessionCost(session.metrics),
   ]);
   const interviewVideoUrl: string | null = video?.url ?? null;
   const interviewVideoExpiresInSec = video?.expiresInSec ?? 600;
@@ -296,6 +261,7 @@ export async function getSessionDetail(id: string, opts: { media?: boolean } = {
     timeline: (events.data ?? []).map((e: any) => ({ id: e.id, source: e.source, type: e.type, ts: e.ts, summary: eventSummary(e) })),
     toolEvents: toolEvents.data ?? [],
     annotations: annotations.data ?? [],
+    cost,
   };
 }
 

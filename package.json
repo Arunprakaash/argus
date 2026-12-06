@@ -19,7 +19,6 @@
     "@supabase/supabase-js": "^2.49.0",
     "jose": "^6.3.0",
     "livekit-server-sdk": "^2.13.0",
-    "llm-info": "^1.0.69",
     "next": "^15.5.0",
     "openai": "^6.45.0",
     "react": "^19.1.0",

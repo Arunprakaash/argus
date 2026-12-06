@@ -11,8 +11,9 @@ export default defineTool({
   name: "get_overview",
   title: "Volume, outcomes and cost",
   description:
-    "Session counts by outcome (completed, abandoned, active, with issues), average length, and model, voice and speech-to-text usage " +
-    "with estimated cost by model, for a period.",
+    "Session counts by outcome (completed, abandoned, active, with issues), average length, and each model's usage " +
+    "with its cost at LiveKit's published prices for the configured plan, for a period. A model with no published price has cost_usd null " +
+    "and is left out of the total.",
   permission: PERMISSIONS.sessionsRead,
   annotations: READ_ONLY,
   input: z.strictObject({ period: Period.default(mcpConfig.defaultPeriod.stats), tz: Tz.optional() }),
@@ -23,15 +24,29 @@ export default defineTool({
     active: z.number().int(),
     with_issues: z.number().int(),
     avg_duration_sec: z.number().nullable(),
-    cost_usd: z.number(),
-    llm: z.array(z.object({ model: z.string(), input_tokens: z.number(), output_tokens: z.number(), cost_usd: z.number() })),
-    tts: z.array(z.object({ model: z.string(), chars: z.number(), cost_usd: z.number() })),
-    stt: z.object({ minutes: z.number(), cost_usd: z.number() }),
+    cost_usd: z.number().nullable().describe("Total at LiveKit's published prices; null when prices or the plan are unavailable"),
+    plan: z.string().nullable().describe("LiveKit plan the prices are for"),
+    cost_note: z.string().nullable(),
+    models: z.array(z.object({
+      type: z.string(),
+      model: z.string(),
+      priced_as: z.string().nullable().describe("LiveKit price-list model the rates came from"),
+      cost_usd: z.number().nullable(),
+      input_tokens: z.number(),
+      cached_input_tokens: z.number(),
+      output_tokens: z.number(),
+      characters: z.number(),
+      audio_minutes: z.number(),
+    })),
   }),
   async run({ period, tz }) {
     const s = await getDashboardStats({ period, tz });
+    const { cost } = s;
+    const costText = cost.totalUsd != null
+      ? `Cost ${fmtUsd(cost.totalUsd)} at LiveKit ${cost.plan?.name} prices${cost.unpriced.length ? ` (excludes ${cost.unpriced.join(", ")}: no published price)` : ""}.`
+      : cost.problem ?? "";
     return {
-      summary: `${s.total} sessions: ${s.completed} completed, ${s.abandoned} abandoned, ${s.withIssues} with issues. Estimated cost ${fmtUsd(s.estimatedCostUsd)}.`,
+      summary: `${s.total} sessions: ${s.completed} completed, ${s.abandoned} abandoned, ${s.withIssues} with issues. ${costText}`.trim(),
       data: {
         total: s.total,
         completed: s.completed,
@@ -39,10 +54,20 @@ export default defineTool({
         active: s.active,
         with_issues: s.withIssues,
         avg_duration_sec: round(s.avgDurationSec, 0),
-        cost_usd: round(s.estimatedCostUsd, 4)!,
-        llm: s.llmByModel.map((m) => ({ model: m.model, input_tokens: m.inputTokens, output_tokens: m.outputTokens, cost_usd: round(m.costUsd, 4)! })),
-        tts: s.ttsByModel.map((m) => ({ model: m.model, chars: m.chars, cost_usd: round(m.costUsd, 4)! })),
-        stt: { minutes: round(s.sttStats.durationSec / 60, 1)!, cost_usd: round(s.sttStats.costUsd, 4)! },
+        cost_usd: round(cost.totalUsd, 4),
+        plan: cost.plan?.id ?? null,
+        cost_note: cost.problem,
+        models: cost.lines.map((l) => ({
+          type: l.type,
+          model: l.model,
+          priced_as: l.pricedAs,
+          cost_usd: round(l.costUsd, 4),
+          input_tokens: l.inputTokens,
+          cached_input_tokens: l.cachedTokens,
+          output_tokens: l.outputTokens,
+          characters: l.characters,
+          audio_minutes: round(l.audioSec / 60, 2)!,
+        })),
       },
     };
   },

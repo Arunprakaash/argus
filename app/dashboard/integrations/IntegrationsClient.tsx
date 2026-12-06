@@ -101,6 +101,7 @@ export default function IntegrationsClient({
   email,
   webhook,
   livekit: initialLivekit,
+  livekitPlans,
   semanticSearch: initialSemantic,
   apiKeys: initialApiKeys,
   apiKeysSetupError = null,
@@ -109,6 +110,8 @@ export default function IntegrationsClient({
   email: EmailSettings;
   webhook: GenericWebhookSettings;
   livekit: LiveKitSettings;
+  /** Plans on LiveKit's price list; empty when it couldn't be fetched. */
+  livekitPlans: { id: string; name: string }[];
   semanticSearch: SemanticSearchSettings;
   apiKeys: ApiKeyRow[];
   apiKeysSetupError?: string | null;
@@ -152,6 +155,7 @@ export default function IntegrationsClient({
   }
 
   const project = livekitProject(livekit.dashboard_url);
+  const planName = livekitPlans.find((p) => p.id === livekit.plan)?.name ?? livekit.plan;
 
   return (
     <div className="content">
@@ -230,8 +234,10 @@ export default function IntegrationsClient({
           <Row
             icon={<LiveKitIcon size={18} />}
             title="LiveKit"
-            sub="Open sessions in LiveKit Cloud from alerts"
-            value={project ? <span className="mono">{project}</span> : <span className="muted">Not set</span>}
+            sub="Open sessions in LiveKit Cloud from alerts; price usage with your plan"
+            value={project || planName
+              ? <span><span className="mono">{project || "No project"}</span>{planName && <span className="muted"> · {planName} plan</span>}</span>
+              : <span className="muted">Not set</span>}
             action={<button type="button" className="btn" onClick={() => setEditing("livekit")}>{livekit.dashboard_url ? "Edit" : "Set up"}</button>}
           />
           <Row
@@ -290,12 +296,13 @@ export default function IntegrationsClient({
       )}
       {editing === "livekit" && (
         <LiveKitSheet
-          url={livekit.dashboard_url}
+          settings={livekit}
+          plans={livekitPlans}
           onClose={() => setEditing(null)}
-          onSave={(dashboard_url) => {
+          onSave={(next) => {
             const prev = livekit;
-            setLivekit({ dashboard_url });
-            return persist("livekit_integration", { dashboard_url }, () => setLivekit(prev), "LiveKit saved");
+            setLivekit(next);
+            return persist("livekit_integration", next, () => setLivekit(prev), "LiveKit saved");
           }}
         />
       )}
@@ -383,8 +390,14 @@ function ChannelSheet({ id, channel, onClose, onSave }: { id: ChannelId; channel
   );
 }
 
-function LiveKitSheet({ url, onClose, onSave }: { url: string; onClose: () => void; onSave: (url: string) => Promise<boolean> }) {
-  const [value, setValue] = useState(url);
+function LiveKitSheet({ settings, plans, onClose, onSave }: {
+  settings: LiveKitSettings;
+  plans: { id: string; name: string }[];
+  onClose: () => void;
+  onSave: (next: LiveKitSettings) => Promise<boolean>;
+}) {
+  const [value, setValue] = useState(settings.dashboard_url);
+  const [plan, setPlan] = useState(settings.plan);
   const [saving, setSaving] = useState(false);
   return (
     <Sheet
@@ -402,7 +415,7 @@ function LiveKitSheet({ url, onClose, onSave }: { url: string; onClose: () => vo
             disabled={saving}
             onClick={async () => {
               setSaving(true);
-              const ok = await onSave(value.trim());
+              const ok = await onSave({ dashboard_url: value.trim(), plan });
               setSaving(false);
               if (ok) onClose();
             }}
@@ -416,6 +429,19 @@ function LiveKitSheet({ url, onClose, onSave }: { url: string; onClose: () => vo
         <span className="field-label">Project dashboard URL</span>
         <input className="inp" type="url" value={value} placeholder="https://cloud.livekit.io/projects/p_…" onChange={(e) => setValue(e.target.value)} autoFocus />
         <span className="field-hint">Your project page in LiveKit Cloud. Alert links use the LiveKit session id (<span className="mono">RM_…</span>).</span>
+      </label>
+      <label className="field-group">
+        <span className="field-label">Plan</span>
+        <select className="inp" value={plan} onChange={(e) => setPlan(e.target.value)} disabled={!plans.length}>
+          <option value="">Not set</option>
+          {plans.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          {plan && !plans.some((p) => p.id === plan) && <option value={plan}>{plan}</option>}
+        </select>
+        <span className="field-hint">
+          {plans.length
+            ? "Costs use LiveKit's published prices for this plan, applied to the usage LiveKit reports per session."
+            : "LiveKit's price list is unavailable right now, so plans can't be listed."}
+        </span>
       </label>
     </Sheet>
   );

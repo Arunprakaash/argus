@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import type { ModelUsageStat, TtsUsageStat, SttUsageStat } from "@/lib/data";
-import { fmtTokens, fmtUsd } from "@/lib/cost";
+import type { CostSummary } from "@/lib/pricing";
+import { fmtUsd, USAGE_TYPE_LABEL } from "@/lib/cost";
 
 function InfoIcon() {
   return (
@@ -24,24 +24,18 @@ function Tooltip({ tip, children, align = "start" }: { tip: React.ReactNode; chi
   );
 }
 
-function CostTip({ llm, tts, stt, total }: { llm: ModelUsageStat[]; tts: TtsUsageStat[]; stt: SttUsageStat; total: number }) {
-  const llmIn = llm.reduce((s, m) => s + m.inputTokens, 0);
-  const llmOut = llm.reduce((s, m) => s + m.outputTokens, 0);
-  const ttsChars = tts.reduce((s, m) => s + m.chars, 0);
-  const llmCost = llm.reduce((s, m) => s + m.costUsd, 0);
-  const ttsCost = tts.reduce((s, m) => s + m.costUsd, 0);
-
+function CostTip({ cost }: { cost: CostSummary }) {
+  if (cost.problem) return <div>{cost.problem}</div>;
   return (
-    <div>
-      <div className="tip-row"><span>LLM in</span><span>{fmtTokens(llmIn)} tokens</span></div>
-      <div className="tip-row"><span>LLM out</span><span>{fmtTokens(llmOut)} tokens</span></div>
-      <div className="tip-row"><span>TTS</span><span>{fmtTokens(ttsChars)} chars</span></div>
-      <div className="tip-row"><span>STT</span><span>{Math.round(stt.durationSec)}s</span></div>
-      <div style={{ borderTop: "1px solid rgba(255,255,255,.15)", margin: "8px 0" }} />
-      <div className="tip-row"><span>LLM</span><span>{fmtUsd(llmCost)}</span></div>
-      <div className="tip-row"><span>TTS</span><span>{fmtUsd(ttsCost)}</span></div>
-      <div className="tip-row"><span>STT</span><span>{fmtUsd(stt.costUsd)}</span></div>
-      <div className="tip-row tip-total"><span>Total</span><span>{fmtUsd(total)}</span></div>
+    <div className="tip-cost">
+      {cost.lines.map((l) => (
+        <div className="tip-row" key={`${l.type}|${l.model}`}>
+          <span>{USAGE_TYPE_LABEL[l.type] ?? l.type} · {l.model}</span>
+          <span>{l.costUsd != null ? fmtUsd(l.costUsd) : "no price"}</span>
+        </div>
+      ))}
+      <div className="tip-row tip-total"><span>Total</span><span>{fmtUsd(cost.totalUsd ?? 0)}</span></div>
+      <div className="tip-note">LiveKit {cost.plan?.name} plan prices{cost.unpriced.length ? `. Models with no published price are left out.` : "."}</div>
     </div>
   );
 }
@@ -57,11 +51,10 @@ function Label({ children, tip, tipAlign }: { children: string; tip?: React.Reac
 
 export default function DashboardStrip({
   total, completed, abandoned, withIssues, avgDuration,
-  estimatedCostUsd, llmByModel, ttsByModel, sttStats, responseP50, responseP90, responseHref,
+  cost, responseP50, responseP90, responseHref,
 }: {
   total: number; completed: number; abandoned: number; withIssues: number;
-  avgDuration: string; estimatedCostUsd: number;
-  llmByModel: ModelUsageStat[]; ttsByModel: TtsUsageStat[]; sttStats: SttUsageStat;
+  avgDuration: string; cost: CostSummary;
   responseP50?: number | null; responseP90?: number | null; responseHref?: string;
 }) {
   return (
@@ -72,8 +65,9 @@ export default function DashboardStrip({
       <div className="stat-tile"><Label>With issues</Label><div className="st-v">{withIssues}</div></div>
       <div className="stat-tile"><Label>Avg duration</Label><div className="st-v">{avgDuration}</div></div>
       <div className="stat-tile">
-        <Label tip={<CostTip llm={llmByModel} tts={ttsByModel} stt={sttStats} total={estimatedCostUsd} />} tipAlign="end">Estimated cost</Label>
-        <div className="st-v">{fmtUsd(estimatedCostUsd)}</div>
+        <Label tip={<CostTip cost={cost} />} tipAlign="end">Cost</Label>
+        <div className="st-v">{cost.totalUsd != null ? fmtUsd(cost.totalUsd) : "—"}</div>
+        {cost.unpriced.length > 0 && <div className="st-s">Excludes {cost.unpriced.length} unpriced model{cost.unpriced.length > 1 ? "s" : ""}</div>}
       </div>
       <Link className="stat-tile stat-link" href={responseHref ?? "/dashboard/analytics"}>
         <Label tip="Median time from the candidate finishing speaking to the agent replying. Click for Analytics." tipAlign="end">Response time</Label>

@@ -40,6 +40,8 @@ export type GenericWebhookSettings = {
 
 export type LiveKitSettings = {
   dashboard_url: string;
+  /** LiveKit Cloud plan id (e.g. "ship"); picks the column of LiveKit's price list. */
+  plan: string;
 };
 
 export type ObservabilitySettings = {
@@ -90,7 +92,7 @@ export function parseGenericWebhookSettings(value: unknown): GenericWebhookSetti
 
 export function parseLiveKitSettings(value: unknown): LiveKitSettings {
   const v = (value ?? {}) as Partial<LiveKitSettings>;
-  return { dashboard_url: v.dashboard_url ?? "" };
+  return { dashboard_url: v.dashboard_url ?? "", plan: v.plan ?? "" };
 }
 
 export function parseObservabilitySettings(value: unknown): ObservabilitySettings {

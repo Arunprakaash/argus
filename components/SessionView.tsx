@@ -10,6 +10,8 @@ import { preconnectVideoOrigin } from "@/lib/video-preconnect";
 import ResponseTimePanel, { ResponseChip } from "./ResponseTimePanel";
 import SessionTimeline from "./SessionTimeline";
 import { matchRepliesToTurns, type Reply } from "@/lib/response-time";
+import { fmtUsd, USAGE_TYPE_LABEL } from "@/lib/cost";
+import type { CostSummary } from "@/lib/pricing";
 
 
 function num(n: unknown): string {
@@ -26,16 +28,11 @@ const USAGE_FIELDS: Record<string, { label: string; fmt: (v: unknown) => string 
   output_tokens: { label: "Output tokens", fmt: num },
   input_audio_tokens: { label: "Input audio tokens", fmt: num },
   output_audio_tokens: { label: "Output audio tokens", fmt: num },
+  input_cached_tokens: { label: "Cached input tokens", fmt: num },
   input_cached_text_tokens: { label: "Cached text tokens", fmt: num },
   characters_count: { label: "Characters", fmt: num },
   audio_duration: { label: "Audio", fmt: secs },
   total_requests: { label: "Requests", fmt: num },
-};
-const USAGE_TITLE: Record<string, string> = {
-  llm_usage: "LLM",
-  tts_usage: "Text-to-Speech",
-  stt_usage: "Speech-to-Text",
-  interruption_usage: "Interruptions",
 };
 
 const TABS = ["Transcript", "Analysis", "Questions", "Usage", "Response time", "Timeline"] as const;
@@ -260,6 +257,8 @@ export default function SessionView({
   const quality = data.analyses["quality"]?.verdict;
   const fixedQuestions: string[] = s.fixed_questions ?? [];
   const modelUsage: any[] = s.metrics?.model_usage ?? [];
+  const cost: CostSummary | undefined = data.cost;
+  const lineCost = new Map(cost?.lines.map((l) => [`${l.type}|${l.model}`, l.costUsd]) ?? []);
   const missing: string[] = coverage?.missing ?? [];
   const coverageReady = coverage != null;
   const askedCount = coverageReady ? fixedQuestions.length - missing.length : 0;
@@ -509,15 +508,29 @@ export default function SessionView({
         {/* ── Usage ──────────────────────────────────────────── */}
         {tab === "Usage" && (
           <div>
+            {cost && modelUsage.length > 0 && (
+              <div className="usage-total">
+                <div>
+                  <div className="v">{cost.totalUsd != null ? fmtUsd(cost.totalUsd) : "—"}</div>
+                  <div className="l">Session cost</div>
+                </div>
+                <p className="muted">
+                  {cost.problem ?? `Usage LiveKit reported for this session, at LiveKit's published ${cost.plan?.name} plan prices.${cost.unpriced.length ? ` Excludes ${cost.unpriced.join(", ")} (no published price).` : ""}`}
+                </p>
+              </div>
+            )}
             {modelUsage.length === 0
               ? <div className="empty">No usage captured for this session.</div>
               : modelUsage.map((u: any, i: number) => {
                 const fields = Object.entries(u).filter(([k, v]) => USAGE_FIELDS[k] && Number(v) > 0);
+                const key = `${u.type}|${u.model}`;
+                const priced = lineCost.get(key);
                 return (
                   <div className="usage-block" key={i}>
                     <div className="uh">
-                      <strong>{USAGE_TITLE[u.type] || titleCase(u.type)}</strong>
+                      <strong>{USAGE_TYPE_LABEL[u.type] || titleCase(u.type)}</strong>
                       <span className="um">{u.model}</span>
+                      {lineCost.has(key) && <span className="uc">{priced != null ? fmtUsd(priced) : "no price"}</span>}
                     </div>
                     <div className="ub">
                       {fields.length === 0
