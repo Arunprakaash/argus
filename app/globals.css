@@ -67,10 +67,10 @@ a { color: inherit; text-decoration: none; }
 .nav a.active { background: var(--panel-2); color: var(--text); font-weight: 500; }
 .nav a.active svg { color: var(--text); }
 .side-head { height: 48px; flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; padding: 0 9px 0 16px; border-bottom: 1px solid var(--border); }
-.sidebar.peek .side-head { padding-right: 16px; }
+.sidebar.peek .side-head { height: 38px; margin-bottom: 6px; justify-content: flex-start; gap: 10px; padding: 0 9px; border-bottom: 0; }
 .sidebar.hidden { display: none; }
 .sidebar.peek {
-  position: absolute; top: 56px; bottom: 8px; left: 8px; z-index: 40; width: 220px;
+  position: absolute; top: 4px; bottom: 4px; left: 4px; z-index: 60; width: 232px;
   border: 1px solid var(--border-strong); border-radius: 10px;
   box-shadow: 0 12px 32px rgba(10, 30, 35, .16), 0 2px 6px rgba(10, 30, 35, .08);
   animation: side-peek .14s ease-out;
@@ -79,7 +79,7 @@ a { color: inherit; text-decoration: none; }
 .side-toggle { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
 .side-toggle:hover, .side-toggle:focus-visible { background: var(--panel-2); color: var(--text); outline: none; }
 .side-toggle svg { display: block; }
-.side-tip { display: none; position: absolute; top: 50%; left: calc(100% + 8px); transform: translateY(-50%); z-index: 60; white-space: nowrap; padding: 4px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--border-strong); color: var(--text); font-size: 12px; font-weight: 500; align-items: center; gap: 6px; pointer-events: none; }
+.side-tip { display: none; position: absolute; top: calc(100% + 6px); left: 4px; z-index: 60; white-space: nowrap; padding: 4px 8px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--border-strong); color: var(--text); font-size: 12px; font-weight: 500; align-items: center; gap: 6px; pointer-events: none; }
 .side-tip kbd { font: inherit; font-size: 11px; color: var(--muted); }
 .side-toggle:hover .side-tip, .side-toggle:focus-visible .side-tip { display: inline-flex; }
 .side-div { width: 1px; height: 18px; background: var(--border-strong); margin: 0 4px 0 2px; }
