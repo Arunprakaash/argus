@@ -1,125 +1,182 @@
+import type { ReactNode } from "react";
+import { ArrowRightIcon, BoltIcon, CheckIcon, FlagIcon, QueueIcon, ScaleIcon, StopIcon } from "@/components/icons";
 import { db } from "@/lib/db";
-import { fmtDate } from "@/lib/format";
-import { getRequestTimeZone } from "@/lib/tz-server";
+import { fmtAgo } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
-const ANALYSES = [
-  { kind: "coverage_recheck", label: "Coverage re-check" },
-  { kind: "issue_detection", label: "Issue detection" },
-  { kind: "completion", label: "Completion check" },
+/** Health is judged on recent runs; all-time totals hide whether it works today. */
+const WINDOW_DAYS = 7;
+
+const CHECKS: { kind: string; label: string; icon: ReactNode }[] = [
+  { kind: "coverage_recheck", label: "Coverage re-check", icon: <ScaleIcon size={16} /> },
+  { kind: "issue_detection", label: "Issue detection", icon: <FlagIcon size={16} /> },
+  { kind: "completion", label: "Completion", icon: <CheckIcon size={16} /> },
 ];
 
-/** Exact counts (head requests), so totals aren't capped by the API's row limit. */
-async function getFunctionStats() {
+/** First sentence, with masked secrets (long runs of *) collapsed. */
+const shortError = (msg: string) => msg.replace(/\*{4,}/g, "…").split(/(?<=\.)\s/)[0];
+
+type CheckStats = { kind: string; ok: number; failed: number; total: number; lastError: { message: string; at: string } | null };
+
+/** Exact counts (head requests), so nothing is capped by the API's row limit. */
+async function getStats() {
   const supabase = db();
-  const count = async (filter: { kind?: string; status?: string }) => {
+  const since = new Date(Date.now() - WINDOW_DAYS * 86_400_000).toISOString();
+  const count = async (f: { kind?: string; status?: string; recent?: boolean }) => {
     let q = supabase.from("analyses").select("id", { count: "exact", head: true });
-    if (filter.kind) q = q.eq("kind", filter.kind);
-    if (filter.status) q = q.eq("status", filter.status);
+    if (f.kind) q = q.eq("kind", f.kind);
+    if (f.status) q = q.eq("status", f.status);
+    if (f.recent) q = q.gte("created_at", since);
     const { count: n, error } = await q;
     if (error) throw new Error(`analyses count: ${error.message}`);
     return n ?? 0;
   };
-  const [last, totalRuns, errorCount, perKind] = await Promise.all([
+  const lastError = async (kind: string) => {
+    const { data } = await supabase
+      .from("analyses")
+      .select("error, created_at")
+      .eq("kind", kind)
+      .eq("status", "error")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    return data ? { message: shortError(String(data.error ?? "Unknown error")), at: data.created_at as string } : null;
+  };
+
+  const [last, checks] = await Promise.all([
     supabase.from("analyses").select("created_at").order("created_at", { ascending: false }).limit(1).maybeSingle(),
-    count({}),
-    count({ status: "error" }),
-    Promise.all(ANALYSES.map(async ({ kind }) => [kind, { done: await count({ kind, status: "done" }), error: await count({ kind, status: "error" }) }] as const)),
+    Promise.all(
+      CHECKS.map(async ({ kind }): Promise<CheckStats> => {
+        const [ok, failed, total, err] = await Promise.all([
+          count({ kind, status: "done", recent: true }),
+          count({ kind, status: "error", recent: true }),
+          count({ kind }),
+          lastError(kind),
+        ]);
+        return { kind, ok, failed, total, lastError: err };
+      }),
+    ),
   ]);
 
+  const runs = checks.reduce((n, c) => n + c.ok + c.failed, 0);
+  const failed = checks.reduce((n, c) => n + c.failed, 0);
   return {
     lastRun: (last.data as { created_at?: string } | null)?.created_at ?? null,
-    totalRuns,
-    errorCount,
-    byKind: Object.fromEntries(perKind) as Record<string, { done: number; error: number }>,
+    runs,
+    failed,
+    allTime: checks.reduce((n, c) => n + c.total, 0),
+    checks,
   };
 }
 
-export default async function FunctionsPage() {
-  const [stats, tz] = await Promise.all([getFunctionStats(), getRequestTimeZone()]);
+const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "—");
 
-  const FUNCTIONS = [
-    {
-      slug: "analyze",
-      description: "Runs coverage re-check, issue detection, and completion analysis after each interview. Triggered immediately on session end via pg_net, with a 5-minute cron as fallback.",
-      analyses: ANALYSES,
-    },
-  ];
+function Node({ icon, title, sub, strong }: { icon: ReactNode; title: string; sub: ReactNode; strong?: boolean }) {
+  return (
+    <div className={`fn-node${strong ? " strong" : ""}`}>
+      <span className="fn-node-ic">{icon}</span>
+      <div>
+        <div className="fn-node-t">{title}</div>
+        <div className="fn-node-s">{sub}</div>
+      </div>
+    </div>
+  );
+}
+
+const Arrow = ({ label }: { label?: string }) => (
+  <div className="fn-arrow" aria-hidden="true">
+    {label && <span>{label}</span>}
+    <ArrowRightIcon size={16} />
+  </div>
+);
+
+export default async function FunctionsPage() {
+  const s = await getStats();
+  const healthy = s.failed === 0;
 
   return (
     <div className="content">
-      <h1 className="page" style={{ marginBottom: 4 }}>Functions</h1>
-      <p className="muted" style={{ fontSize: 13, marginBottom: 24 }}>
-        Supabase Edge Functions deployed for Argus — analysis engine and worker status.
-      </p>
+      <h1 className="page">Functions</h1>
+      <p className="sub">Edge functions that analyse every interview.</p>
 
-      {FUNCTIONS.map((fn) => (
-        <div className="card" key={fn.slug} style={{ marginBottom: 16 }}>
-          <div className="card-h" style={{ background: "var(--panel)" }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="16 18 22 12 16 6" /><polyline points="8 6 2 12 8 18" />
-              </svg>
-              <span style={{ fontWeight: 600, fontFamily: "var(--mono)", fontSize: 13 }}>{fn.slug}</span>
-            </div>
-            <span className={`badge dot ${stats.errorCount > 0 ? "amber" : "green"}`}>
-              {stats.errorCount > 0 ? `${stats.errorCount} errors` : "healthy"}
-            </span>
-          </div>
-          <div className="card-b" style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-            <p className="muted" style={{ fontSize: 13, margin: 0 }}>{fn.description}</p>
+      <div className="card fn-card">
+        <div className="card-h fn-card-h">
+          <span className="fn-name"><BoltIcon size={16} /> analyze</span>
+          <span className={`badge dot ${healthy ? "green" : "amber"}`}>
+            {healthy ? "Healthy" : `${s.failed} failed this week`}
+          </span>
+        </div>
 
-            {/* Run stats */}
-            <div className="fn-stats">
-              <div className="fn-stat">
-                <div className="st-l">Total runs</div>
-                <div className="st-v" style={{ fontSize: 18 }}>{stats.totalRuns}</div>
-              </div>
-              <div className="fn-stat">
-                <div className="st-l">Errors</div>
-                <div className="st-v" style={{ fontSize: 18, color: stats.errorCount > 0 ? "var(--text)" : "var(--muted)" }}>
-                  {stats.errorCount}
-                </div>
-              </div>
-              <div className="fn-stat">
-                <div className="st-l">Last run</div>
-                <div className="st-v" style={{ fontSize: 14, fontWeight: 500 }}>{fmtDate(stats.lastRun, tz)}</div>
-              </div>
-            </div>
-
-            {/* Per-analysis breakdown */}
-            <div>
-              <div className="field-label" style={{ marginBottom: 10 }}>Analysis breakdown</div>
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr><th>Analysis</th><th>Completed</th><th>Errors</th></tr>
-                  </thead>
-                  <tbody>
-                    {fn.analyses.map(({ kind, label }) => {
-                      const k = stats.byKind[kind] ?? { done: 0, error: 0 };
-                      return (
-                        <tr key={kind}>
-                          <td style={{ fontFamily: "var(--mono)", fontSize: 12 }}>{label}</td>
-                          <td><span className="badge green">{k.done}</span></td>
-                          <td>{k.error > 0 ? <span className="badge amber">{k.error}</span> : <span className="muted">—</span>}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* Trigger info */}
-            <div style={{ fontSize: 12, color: "var(--muted-2)", borderTop: "1px solid var(--border)", paddingTop: 14 }}>
-              Triggered by <span className="mono">pg_net.http_post</span> on analysis job enqueue ·
-              Cron fallback every 5 min · Queue: <span className="mono">analysis_jobs</span>
-            </div>
+        <div className="fn-flow">
+          <Node icon={<StopIcon size={18} />} title="Interview ends" sub="session closed" />
+          <Arrow label="enqueue" />
+          <Node icon={<QueueIcon size={18} />} title="Queue" sub={<span className="mono">analysis_jobs</span>} />
+          <Arrow label="pg_net · cron 5 min" />
+          <Node icon={<BoltIcon size={18} />} title="analyze" sub="Edge function" strong />
+          <Arrow />
+          <div className="fn-fan">
+            {CHECKS.map((c) => (
+              <span key={c.kind} className="fn-fan-i">{c.icon}{c.label}</span>
+            ))}
           </div>
         </div>
-      ))}
+
+        <div className="fn-stats">
+          <div className="fn-stat">
+            <div className="st-l">Runs · {WINDOW_DAYS} days</div>
+            <div className="st-v">{s.runs.toLocaleString()}</div>
+          </div>
+          <div className="fn-stat">
+            <div className="st-l">Success</div>
+            <div className="st-v">{pct(s.runs - s.failed, s.runs)}</div>
+          </div>
+          <div className="fn-stat">
+            <div className="st-l">Failed · {WINDOW_DAYS} days</div>
+            <div className={`st-v${s.failed ? " fn-bad" : ""}`}>{s.failed.toLocaleString()}</div>
+          </div>
+          <div className="fn-stat">
+            <div className="st-l">Last run</div>
+            <div className="st-v">{fmtAgo(s.lastRun)}</div>
+          </div>
+        </div>
+
+        <div className="fn-checks">
+          <div className="fn-checks-h">
+            <span>Checks · last {WINDOW_DAYS} days</span>
+            <span className="fn-legend">
+              <i className="ok" /> Done <i className="bad" /> Failed
+            </span>
+          </div>
+          {CHECKS.map((c) => {
+            const st = s.checks.find((x) => x.kind === c.kind)!;
+            const runs = st.ok + st.failed;
+            return (
+              <div key={c.kind} className="fn-check">
+                <div className="fn-check-n">{c.icon}{c.label}</div>
+                <div className="fn-bar" role="img" aria-label={`${st.ok} done, ${st.failed} failed`}>
+                  {runs === 0 ? (
+                    <span className="fn-bar-empty">No runs</span>
+                  ) : (
+                    <>
+                      {st.ok > 0 && <i className="ok" style={{ flexGrow: st.ok }} title={`${st.ok} done`} />}
+                      {st.failed > 0 && <i className="bad" style={{ flexGrow: st.failed }} title={`${st.failed} failed`} />}
+                    </>
+                  )}
+                </div>
+                <div className="fn-check-v">
+                  <b>{st.ok}</b> done{st.failed > 0 && <> · <b className="fn-bad">{st.failed}</b> failed</>}
+                </div>
+                <div className="fn-check-e" title={st.lastError?.message}>
+                  {st.lastError ? <>Last failure {fmtAgo(st.lastError.at)}: <span className="mono">{st.lastError.message}</span></> : "Never failed"}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="fn-foot">{s.allTime.toLocaleString()} analyses all time</div>
+      </div>
     </div>
   );
 }
