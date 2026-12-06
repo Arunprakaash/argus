@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import OrgLogo from "@/components/OrgLogo";
 import { ORG_LOGO } from "@/lib/org-logo";
 import { slugify } from "@/lib/slug";
-import { deleteOrg, removeMember, setOrgLogoUrl, updateOrg, uploadOrgLogo } from "./actions";
+import { deleteOrg, removeMember, removeOrgLogo, updateOrg, uploadOrgLogo } from "./actions";
 
 type Org = { id: string; name: string; slug: string; logoUrl: string | null };
 type Msg = { err: boolean; text: string } | null;
@@ -100,12 +100,10 @@ export default function GeneralClient({ org, viewerId, canManage, canDelete }: {
   );
 }
 
-/** Upload an image or paste a link; changes apply right away. */
+/** Upload, replace or remove the logo; changes apply right away. */
 function LogoField({ org, canManage }: { org: Org; canManage: boolean }) {
   const router = useRouter();
   const file = useRef<HTMLInputElement>(null);
-  const [linking, setLinking] = useState(false);
-  const [link, setLink] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -115,8 +113,6 @@ function LogoField({ org, canManage }: { org: Org; canManage: boolean }) {
     const r = await run();
     setBusy(false);
     if (!r.ok) return setErr(r.error);
-    setLinking(false);
-    setLink("");
     router.refresh();
   }
 
@@ -134,26 +130,17 @@ function LogoField({ org, canManage }: { org: Org; canManage: boolean }) {
       <span className="field-label">Logo</span>
       <div className="logo-field">
         <OrgLogo name={org.name} url={org.logoUrl} size="lg" />
-        {canManage && (linking ? (
-          <div className="logo-acts" style={{ flex: 1 }}>
-            <input className="inp" type="url" autoFocus placeholder="https://…/logo.png" value={link} style={{ flex: 1, minWidth: 200 }}
-              onChange={(e) => setLink(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") { e.preventDefault(); if (link.trim()) apply(() => setOrgLogoUrl(org.id, link)); }
-                if (e.key === "Escape") setLinking(false);
-              }} />
-            <button type="button" className="btn btn-primary" disabled={busy || !link.trim()} onClick={() => apply(() => setOrgLogoUrl(org.id, link))}>Save</button>
-            <button type="button" className="btn" onClick={() => { setLinking(false); setErr(null); }}>Cancel</button>
-          </div>
-        ) : (
+        {canManage && (
           <div className="logo-acts">
-            <button type="button" className="btn" disabled={busy} onClick={() => file.current?.click()}>{busy ? "Saving…" : "Upload"}</button>
-            <button type="button" className="btn" disabled={busy} onClick={() => setLinking(true)}>Use link</button>
-            {org.logoUrl && <button type="button" className="btn btn-danger" disabled={busy} onClick={() => apply(() => setOrgLogoUrl(org.id, null))}>Remove</button>}
+            <button type="button" className="btn" disabled={busy} onClick={() => file.current?.click()}>
+              {busy ? "Saving…" : org.logoUrl ? "Replace" : "Upload"}
+            </button>
+            {org.logoUrl && <button type="button" className="btn btn-danger" disabled={busy} onClick={() => apply(() => removeOrgLogo(org.id))}>Remove</button>}
             <input ref={file} type="file" accept={ORG_LOGO.accept} hidden onChange={upload} />
           </div>
-        ))}
+        )}
       </div>
+      <span className="field-hint">PNG, JPEG, WebP, GIF or SVG, up to {ORG_LOGO.maxBytes / 1024} KB. Square works best.</span>
       {err && <span className="set-msg err">{err}</span>}
     </div>
   );

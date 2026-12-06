@@ -9,7 +9,7 @@ import { slugProblem } from "@/lib/slug";
 import { ORG_PERMISSIONS, isOrgRole, isWorkspaceRole, type OrgRole, type WorkspaceRole } from "@/lib/permissions";
 import { inviteUrl, newInviteToken, sendInviteEmail } from "@/lib/invitations";
 import { MAX_INVITE_EMAILS, isEmail, normalizeEmail } from "@/lib/email";
-import { ORG_LOGO, isLogoType, isLogoUrl } from "@/lib/org-logo";
+import { ORG_LOGO, isLogoType } from "@/lib/org-logo";
 
 // Org settings mutations. Every action re-checks the caller's org permission;
 // the database enforces the rest (one owner minimum, grants inside the org).
@@ -52,7 +52,7 @@ export async function updateOrg(orgId: string, input: { name: string; slug: stri
   return { ok: true, slug };
 }
 
-/** Storage path of a logo we host, or null for a pasted URL. */
+/** Storage path of a logo in our bucket, or null for any other URL. */
 function hostedLogoPath(url: string | null): string | null {
   if (!url) return null;
   const prefix = db().storage.from(ORG_LOGO.bucket).getPublicUrl("").data.publicUrl;
@@ -86,13 +86,10 @@ export async function uploadOrgLogo(orgId: string, form: FormData): Promise<Acti
   return replaceLogo(orgId, bucket.getPublicUrl(path).data.publicUrl);
 }
 
-/** Use a pasted image URL, or null to remove the logo. */
-export async function setOrgLogoUrl(orgId: string, url: string | null): Promise<ActionResult<{ url: string | null }>> {
+export async function removeOrgLogo(orgId: string): Promise<ActionResult<{ url: string | null }>> {
   const r = await orgForAction(orgId, ORG_PERMISSIONS.manage);
   if ("error" in r) return fail(r.error);
-  const clean = url?.trim() || null;
-  if (clean && !isLogoUrl(clean)) return fail("Use an https:// image link.");
-  return replaceLogo(orgId, clean);
+  return replaceLogo(orgId, null);
 }
 
 export async function deleteOrg(orgId: string, confirmSlug: string): Promise<ActionResult> {

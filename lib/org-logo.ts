@@ -1,4 +1,4 @@
-// Organization logos: uploaded to a public storage bucket, or a pasted image URL.
+// Organization logos: uploaded to a public storage bucket we host, so they never break.
 
 export const ORG_LOGO = {
   bucket: "org-logos",
@@ -8,12 +8,3 @@ export const ORG_LOGO = {
 } as const;
 
 export const isLogoType = (type: string) => (ORG_LOGO.types as readonly string[]).includes(type);
-
-/** A pasted logo URL must be https. */
-export function isLogoUrl(url: string): boolean {
-  try {
-    return new URL(url).protocol === "https:" && url.length <= 2048;
-  } catch {
-    return false;
-  }
-}
