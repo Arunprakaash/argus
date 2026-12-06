@@ -44,6 +44,16 @@ EOF
 
 ## Deploying Edge Functions
 
+Use `scripts/deploy-via-api.sh`. It uploads each function together with `supabase/functions/_shared/` (code the app also uses, such as `agent-profile.ts`), which the single-file API calls below cannot do. `SKIP_SECRETS=1` deploys code without re-pushing secrets from `.env.local`:
+
+```bash
+SUPABASE_ACCESS_TOKEN=sbp_... SKIP_SECRETS=1 bash scripts/deploy-via-api.sh analyze
+```
+
+Shared code is tested with Deno: `deno test supabase/functions/_shared/`.
+
+The calls below upload a single `index.ts` and only suit functions that import nothing from `_shared`.
+
 The Supabase CLI bundles inside Docker and the upload step fails in this environment. Use the Management API directly instead.
 
 ### Create a new function

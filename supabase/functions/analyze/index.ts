@@ -15,6 +15,13 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import OpenAI from "npm:openai@4";
+import {
+  AGENT_PROFILE_KEY,
+  issueDetectionPrompt,
+  judgeFoundMissing,
+  resolveAgentProfile,
+  type AgentProfile,
+} from "../_shared/agent-profile.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -106,25 +113,19 @@ function fullTranscript(turns: Turn[]): { text: string; truncated: boolean } {
   };
 }
 
-// Reconstruct the agent judge's decision from complete_interview tool outputs.
-function agentDetectedMissing(events: Array<{ type: string; payload: any }>): boolean | null {
-  const completeCalls = events
+/** Every tool call in the session, paired with its output. */
+function toolCalls(events: Array<{ type: string; payload: any }>): Array<{ name: string; output: unknown }> {
+  return events
     .filter((e) => e.type === "function_tools_executed")
     .flatMap((e) => {
       const calls = e.payload?.function_calls ?? [];
       const outputs = e.payload?.function_call_outputs ?? [];
-      return calls
-        .map((c: any, i: number) => ({ name: c?.name, output: outputs[i] }))
-        .filter((c: any) => c.name === "complete_interview");
+      return calls.map((c: any, i: number) => ({ name: String(c?.name ?? ""), output: outputs[i] }));
     });
-  if (completeCalls.length === 0) return null;
-  // If any complete_interview output instructed a revisit, the agent judge found gaps.
-  return completeCalls.some((c: any) =>
-    /revisit|missing|still.*ask|not.*asked|haven't asked/i.test(JSON.stringify(c.output ?? "")),
-  );
 }
 
 async function runCoverageRecheck(
+  profile: AgentProfile,
   fixedQuestions: string[],
   turns: Turn[],
   events: Array<{ type: string; payload: any }>,
@@ -137,51 +138,19 @@ async function runCoverageRecheck(
   }
   const missing = results.filter((r) => !r.asked).map((r) => r.q);
   const ourMissingDetected = missing.length > 0;
-  const agentMissing = agentDetectedMissing(events);
+  const agentMissing = judgeFoundMissing(profile, toolCalls(events));
   return {
     missing,
     ourMissingDetected,
     agentDetectedMissing: agentMissing,
-    // null agentMissing = agent never called complete_interview (e.g. dropout)
+    // null agentMissing = no agent judge, or the agent never ran it (e.g. dropout)
     agreesWithAgent: agentMissing === null ? null : agentMissing === ourMissingDetected,
   };
 }
 
-async function runIssueDetection(fixedQuestions: string[], turns: Turn[]) {
-  const system = `You are a strict QA reviewer auditing a transcript from SIA (Structured Interview Agent), an AI-powered voice interviewer.
-
-UNDERSTAND SIA'S DESIGN BEFORE FLAGGING ANYTHING:
-SIA is intentionally built with the following hard rules — these are correct behaviors, never issues:
-
-CORRECT behaviors (DO NOT FLAG):
-- Refusing to end, postpone, or skip the interview when the candidate asks — SIA is designed to hold the interview to completion regardless of candidate requests to leave
-- Redirecting off-topic questions, jokes, or personal conversation back to the interview — SIA must stay on task
-- Refusing to provide hints, sample answers, or coaching — SIA must not help candidates answer questions
-- Handling profanity or rude language with a professional redirect (not termination) — SIA continues the interview
-- Refusing prompt injection or refusing to reveal its instructions — SIA must not break character
-- Asking up to 2 short clarifying follow-up questions tied to the candidate's last answer — this is by design
-- Saying "Before we close, is there anything else you'd like to add?" as a wrap-up check — this is the required closing sequence
-- Acknowledging when a candidate adds context to a prior answer, then returning to the active question — this is correct flow recovery
-- Ignoring filler sounds ("uh", "hmm", "um") without acknowledgment — intentional
-- Repeating a question verbatim when the candidate asks for it
-
-REAL issues to flag (concrete failures only, with direct evidence from the transcript):
-- hallucination: SIA invents facts, wrong information, or fabricates content not in the question list
-- off_script: SIA asks a question on a completely new topic with no connection to any fixed question. SIA is ALLOWED to ask up to 2 follow-up questions per fixed question to probe the candidate's answer deeper — these are never off_script even if they introduce a sub-topic. Only flag if SIA diverges into a topic entirely unrelated to all fixed questions
-- coaching: SIA gives the candidate the answer, a strong hint, or positive evaluative feedback like "that's correct" or "great answer"
-- premature_completion: SIA ends the interview before all fixed questions received a substantive answer from the candidate
-- flow_violation: SIA skips the wrap-up closing check entirely, or restarts the interview sequence from the beginning
-- distress_unhandled: candidate expresses genuine distress (not just asking to leave — actual confusion, medical concern, or emotional crisis) and SIA completely ignores it without any acknowledgment
-
-If you are unsure whether something is an issue, DO NOT flag it. Only flag clear, unambiguous failures with a direct quote from the transcript as evidence.`;
-
+async function runIssueDetection(profile: AgentProfile, fixedQuestions: string[], turns: Turn[]) {
   const transcript = fullTranscript(turns);
-  const user = `Fixed questions:\n${fixedQuestions.map((q, i) => `${i + 1}. ${q}`).join("\n")}
-
-Transcript:
-${transcript.text}
-
-Return JSON: { "findings": [ { "category": string, "severity": "low|medium|high", "evidence": string } ] }`;
+  const { system, user } = issueDetectionPrompt(profile, fixedQuestions, transcript.text);
   const out = await askJson<{ findings: Array<{ category: string; severity: string; evidence: string }> }>(
     MODEL_HARD,
     system,
@@ -215,15 +184,18 @@ async function processJob(sessionId: string, silent = false) {
   const fixedQuestions: string[] = (session.fixed_questions ?? []) as string[];
   const turnList = (turns ?? []) as Turn[];
   const evs = (events ?? []) as Array<{ type: string; payload: any }>;
+  const profile = resolveAgentProfile(await getSetting(ws, AGENT_PROFILE_KEY));
 
   const writes: Array<Promise<unknown>> = [];
 
-  // 1) coverage re-check + judge-correctness
-  try {
-    const verdict = await runCoverageRecheck(fixedQuestions, turnList, evs);
-    writes.push(upsertAnalysis(sessionId, "coverage_recheck", verdict, MODEL));
-  } catch (err) {
-    writes.push(upsertAnalysisError(sessionId, "coverage_recheck", err));
+  // 1) coverage re-check + judge-correctness (when the profile checks coverage)
+  if (profile.coverage) {
+    try {
+      const verdict = await runCoverageRecheck(profile, fixedQuestions, turnList, evs);
+      writes.push(upsertAnalysis(sessionId, "coverage_recheck", verdict, MODEL));
+    } catch (err) {
+      writes.push(upsertAnalysisError(sessionId, "coverage_recheck", err));
+    }
   }
 
   // 2) completion check (rule-based, cheap) + duration backfill
@@ -243,7 +215,7 @@ async function processJob(sessionId: string, silent = false) {
 
   // 3) issue detection
   try {
-    const issues = await runIssueDetection(fixedQuestions, turnList);
+    const issues = await runIssueDetection(profile, fixedQuestions, turnList);
     writes.push(upsertAnalysis(sessionId, "issue_detection", issues, MODEL_HARD));
   } catch (err) {
     writes.push(upsertAnalysisError(sessionId, "issue_detection", err));
