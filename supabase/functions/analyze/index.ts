@@ -23,6 +23,7 @@ import {
   resolveAgentProfile,
   type AgentProfile,
 } from "../_shared/agent-profile.ts";
+import { alertSlack, alertSubject, alertText, alertWebhook, type Alert } from "../_shared/alert.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -238,9 +239,9 @@ async function processJob(sessionId: string, silent = false) {
 }
 
 type NotifyOn = {
-  issues: boolean;
-  judge_disagree: boolean;
-  abandoned: boolean;
+  issues?: boolean;
+  judge_disagree?: boolean;
+  abandoned?: boolean;
   proctoring?: boolean;
 };
 
@@ -273,12 +274,12 @@ function livekitLink(base: string, livekitSessionId: string) {
 
 async function buildAlertContext(sessionId: string, ws: string) {
   const appBase = Deno.env.get("ARGUS_APP_URL")?.replace(/\/$/, "") ?? "";
-  const [{ data: session }, { data: analyses }, { data: flags }, livekitCfg, slackCfg, wsPath] = await Promise.all([
-    supabase.from("sessions").select("candidate_name, room_name, livekit_session_id, status, completion_reason, interview_type").eq("id", sessionId).single(),
+  const [{ data: session }, { data: analyses }, { data: flags }, livekitCfg, profileCfg, wsPath] = await Promise.all([
+    supabase.from("sessions").select("candidate_name, room_name, livekit_session_id, status, interview_type, started_at, duration_sec").eq("id", sessionId).single(),
     supabase.from("analyses").select("kind, verdict").eq("session_id", sessionId),
     supabase.from("flags").select("type, ts, data").eq("session_id", sessionId).order("ts"),
     getSetting(ws, "livekit_integration"),
-    getSetting(ws, "slack_integration"),
+    getSetting(ws, AGENT_PROFILE_KEY),
     workspacePath(ws),
   ]);
 
@@ -297,71 +298,44 @@ async function buildAlertContext(sessionId: string, ws: string) {
   const livekitSid = (session as { livekit_session_id?: string } | null)?.livekit_session_id;
   const livekitUrl = livekitBase && livekitSid ? livekitLink(livekitBase, livekitSid) : null;
 
+  // Each reason, present only when it happened.
+  const found = {
+    issues: (issues?.findings?.length ?? 0) > 0 ? (issues.findings as Alert["issues"]) : null,
+    coverage: coverage?.agreesWithAgent === false ? { missing: (coverage?.missing ?? []) as string[] } : null,
+    notCompleted: completion?.cleanlyCompleted === false ? { reason: String(completion?.reason ?? "unknown") } : null,
+    proctoring: proctoringFlags.length
+      ? proctoringFlags.map((f: any) => {
+          const at = Number(f.data?.elapsed_interview_seconds);
+          return { type: f.type as string, atSec: Number.isFinite(at) ? at : null };
+        })
+      : null,
+  };
+
   return {
-    session,
-    coverage,
-    issues,
-    completion,
-    proctoringFlags,
-    dashboardUrl,
-    livekitUrl,
     shouldNotifyFor(notifyOn: NotifyOn) {
-      return (
-        (notifyOn.issues && (issues?.findings?.length ?? 0) > 0) ||
-        (notifyOn.judge_disagree && coverage?.agreesWithAgent === false) ||
-        (notifyOn.abandoned && completion?.cleanlyCompleted === false) ||
-        (notifyOn.proctoring !== false && proctoringFlags.length > 0)
+      return Boolean(
+        (notifyOn.issues && found.issues) ||
+        (notifyOn.judge_disagree && found.coverage) ||
+        (notifyOn.abandoned && found.notCompleted) ||
+        (notifyOn.proctoring !== false && found.proctoring),
       );
     },
-    slackLines() {
-      const lines: string[] = [];
-      lines.push(`🚨 *Argus alert — ${session?.candidate_name ?? "Unknown"}*`);
-      lines.push(`Room: \`${session?.room_name}\` | Status: ${session?.status}`);
-      if (dashboardUrl) lines.push(`Session: ${dashboardUrl}`);
-      if (livekitUrl) lines.push(`LiveKit: ${livekitUrl}`);
-      lines.push("");
-
-      const notifyOn = (slackCfg as { notify_on?: NotifyOn } | null)?.notify_on ?? {};
-      if (notifyOn.issues && issues?.findings?.length > 0) {
-        lines.push(`*Issues detected (${issues.findings.length}):*`);
-        for (const f of issues.findings.slice(0, 5)) {
-          lines.push(`• *${f.severity}* — ${f.category}: ${f.evidence}`);
-        }
-        lines.push("");
-      }
-      if (notifyOn.judge_disagree && coverage?.agreesWithAgent === false) {
-        const missingCount = coverage?.missing?.length ?? 0;
-        lines.push(`*Coverage judge disagreed* — ${missingCount} question(s) never asked.`);
-        lines.push("");
-      }
-      if (notifyOn.abandoned && completion?.cleanlyCompleted === false) {
-        lines.push(`*Not completed cleanly* — reason: ${completion?.reason ?? "unknown"}`);
-        lines.push("");
-      }
-      if (notifyOn.proctoring !== false && proctoringFlags.length > 0) {
-        lines.push(`*Vision proctoring flags (${proctoringFlags.length}):*`);
-        for (const f of proctoringFlags.slice(0, 5)) {
-          const elapsed = f.data?.elapsed_interview_seconds;
-          const suffix = elapsed === undefined ? "" : ` at ${elapsed}s`;
-          lines.push(`• ${f.type}${suffix}`);
-        }
-        lines.push("");
-      }
-      return lines.join("\n");
-    },
-    plainLines() {
-      return this.slackLines().replace(/\*/g, "").replace(/`/g, "");
-    },
-    webhookPayload() {
+    /** The alert as one channel sees it: only the reasons that channel subscribes to. */
+    alertFor(notifyOn: NotifyOn): Alert {
       return {
-        event: "argus.session.alert",
-        session_id: sessionId,
-        candidate_name: session?.candidate_name ?? "Unknown",
-        room_name: session?.room_name,
-        status: session?.status,
-        dashboard_url: dashboardUrl,
-        livekit_url: livekitUrl,
-        summary: this.plainLines(),
+        name: session?.candidate_name ?? null,
+        terms: resolveAgentProfile(profileCfg).terms,
+        roomName: session?.room_name ?? "",
+        status: session?.status ?? "unknown",
+        interviewType: session?.interview_type ?? null,
+        startedAt: session?.started_at ?? null,
+        durationSec: session?.duration_sec ?? null,
+        issues: notifyOn.issues ? found.issues : null,
+        coverage: notifyOn.judge_disagree ? found.coverage : null,
+        notCompleted: notifyOn.abandoned ? found.notCompleted : null,
+        proctoring: notifyOn.proctoring !== false ? found.proctoring : null,
+        dashboardUrl,
+        livekitUrl,
       };
     },
   };
@@ -391,13 +365,14 @@ async function dispatchIntegrations(sessionId: string, ws: string) {
     await fetch(slack.webhook_url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: ctx.slackLines() }),
+      body: JSON.stringify(alertSlack(ctx.alertFor(slack.notify_on ?? {}))),
     });
   }
 
   const email = emailCfg as { enabled?: boolean; to?: string; notify_on?: NotifyOn } | null;
   if (email?.enabled && email.to && ctx.shouldNotifyFor(email.notify_on ?? {})) {
-    await sendResendEmail(email.to, `Argus alert — ${ctx.session?.candidate_name ?? "Unknown"}`, ctx.plainLines());
+    const alert = ctx.alertFor(email.notify_on ?? {});
+    await sendResendEmail(email.to, alertSubject(alert), alertText(alert));
   }
 
   const webhook = webhookCfg as { enabled?: boolean; url?: string; notify_on?: NotifyOn } | null;
@@ -405,7 +380,7 @@ async function dispatchIntegrations(sessionId: string, ws: string) {
     await fetch(webhook.url, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(ctx.webhookPayload()),
+      body: JSON.stringify(alertWebhook(ctx.alertFor(webhook.notify_on ?? {}), sessionId)),
     });
   }
 }
