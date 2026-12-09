@@ -4,7 +4,7 @@ import { fmtUsd } from "../../cost";
 import { mcpConfig } from "../config";
 import { defineTool, READ_ONLY } from "../define";
 import { PERMISSIONS } from "../../permissions";
-import { Period, Tz } from "../schemas";
+import { From, Period, To, Tz } from "../schemas";
 import { round } from "../shape";
 
 export default defineTool({
@@ -17,7 +17,7 @@ export default defineTool({
   permission: PERMISSIONS.sessionsRead,
   scope: "workspace",
   annotations: READ_ONLY,
-  input: z.strictObject({ period: Period.default(mcpConfig.defaultPeriod.stats), tz: Tz.optional() }),
+  input: z.strictObject({ period: Period.default(mcpConfig.defaultPeriod.stats), from: From.optional(), to: To.optional(), tz: Tz.optional() }),
   output: z.object({
     total: z.number().int(),
     completed: z.number().int(),
@@ -40,8 +40,8 @@ export default defineTool({
       audio_minutes: z.number(),
     })),
   }),
-  async run({ period, tz }, { ws }) {
-    const s = await getDashboardStats(ws.id, { period, tz });
+  async run({ period, from, to, tz }, { ws }) {
+    const s = await getDashboardStats(ws.id, { period, from, to, tz });
     const { cost } = s;
     const costText = cost.totalUsd != null
       ? `Cost ${fmtUsd(cost.totalUsd)} at LiveKit ${cost.plan?.name} prices${cost.unpriced.length ? ` (excludes ${cost.unpriced.join(", ")}: no published price)` : ""}.`

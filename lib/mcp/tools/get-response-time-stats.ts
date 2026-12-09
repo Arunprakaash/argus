@@ -5,7 +5,7 @@ import { mcpConfig, sessionUrl } from "../config";
 import { defineTool, READ_ONLY } from "../define";
 import { ToolError } from "../errors";
 import { PERMISSIONS } from "../../permissions";
-import { Period, StageSeconds, Tz } from "../schemas";
+import { From, Period, StageSeconds, To, Tz } from "../schemas";
 import { candidateName, round, stageSeconds } from "../shape";
 
 const Breakdown = StageSeconds.nullable();
@@ -21,6 +21,8 @@ export default defineTool({
   annotations: READ_ONLY,
   input: z.strictObject({
     period: Period.default(mcpConfig.defaultPeriod.stats),
+    from: From.optional(),
+    to: To.optional(),
     tz: Tz.optional(),
     include_histogram: z.boolean().default(false).describe("Also return reply counts per time bucket"),
   }),
@@ -38,8 +40,8 @@ export default defineTool({
     ),
     histogram: z.array(z.object({ bucket_sec: z.number(), count: z.number().int() })).optional(),
   }),
-  async run({ period, tz, include_histogram }, { ws }) {
-    const st = await getResponseTimeStats(ws.id, { period, tz });
+  async run({ period, from, to, tz, include_histogram }, { ws }) {
+    const st = await getResponseTimeStats(ws.id, { period, from, to, tz });
     if (!st) throw new ToolError("Response-time stats aren't available right now. Try get_overview, or try again later.");
     return {
       summary: st.n

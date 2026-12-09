@@ -8,19 +8,13 @@ import SessionsTable from "@/components/SessionsTable";
 import type { SessionRow } from "@/lib/data";
 import { useWorkspace } from "./workspace-context";
 import { useTerms } from "./agent-profile-context";
+import DateRangeFilter from "./DateRangeFilter";
 
 const STATUSES = [
   { value: "", label: "All" },
   { value: "active", label: "Active" },
   { value: "completed", label: "Completed" },
   { value: "abandoned", label: "Abandoned" },
-];
-
-const PERIODS = [
-  { value: "all", label: "All time" },
-  { value: "today", label: "Today" },
-  { value: "7d", label: "7 days" },
-  { value: "30d", label: "30 days" },
 ];
 
 type SemanticResult = {
@@ -51,7 +45,6 @@ export default function SessionsFilter({
 
   const q = params.get("q") ?? "";
   const status = params.get("status") ?? "";
-  const period = params.get("period") ?? "all";
 
   const [nlResults, setNlResults] = useState<SemanticResult[] | null>(null);
   const [nlQuery, setNlQuery] = useState("");
@@ -213,7 +206,7 @@ export default function SessionsFilter({
           </div>
         </div>
 
-        {/* Row 2: status + period (separate groups) */}
+        {/* Row 2: status + date range (separate groups) */}
         <div className="filter-controls-row">
           <div className="filter-group">
             <div className="filter-pills">
@@ -230,20 +223,7 @@ export default function SessionsFilter({
             </div>
           </div>
 
-          <div className="filter-group">
-            <div className="filter-pills">
-              {PERIODS.map((p) => (
-                <button
-                  key={p.value}
-                  type="button"
-                  className={`pill${period === p.value ? " active" : ""}`}
-                  onClick={() => push({ period: p.value })}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <DateRangeFilter defaultPeriod="all" navigate={(href) => startTransition(() => router.push(href))} />
         </div>
       </div>
 

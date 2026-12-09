@@ -3,7 +3,7 @@ import { listSessions } from "../../data";
 import { mcpConfig, sessionUrl } from "../config";
 import { defineTool, READ_ONLY } from "../define";
 import { PERMISSIONS } from "../../permissions";
-import { Cursor, cursor, limitSchema, NextCursor, Period, Status, Tz } from "../schemas";
+import { Cursor, cursor, From, limitSchema, NextCursor, Period, Status, To, Tz } from "../schemas";
 import { candidateName, sessionResourceUri } from "../shape";
 
 const page = mcpConfig.page.sessions;
@@ -21,8 +21,8 @@ export default defineTool({
     query: z.string().trim().max(100).optional().describe("Part of the person's name or the room name"),
     status: Status.optional(),
     period: Period.default(mcpConfig.defaultPeriod.sessions),
-    from: z.iso.datetime({ offset: true }).optional().describe("Only sessions created at or after this time (overrides period)"),
-    to: z.iso.datetime({ offset: true }).optional().describe("Only sessions created at or before this time"),
+    from: From.optional(),
+    to: To.optional(),
     has_flags: z.boolean().optional().describe("Only sessions with at least one behavioural flag"),
     flag_type: z.string().trim().max(64).optional().describe("Only sessions with a flag of this type, e.g. profanity (see list_flags)"),
     limit: limitSchema(page),

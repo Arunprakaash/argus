@@ -1,44 +1,34 @@
-import Link from "next/link";
+import { Suspense } from "react";
 import { getResponseTimeStats } from "@/lib/data";
 import { getRequestTimeZone } from "@/lib/tz-server";
+import { rangeFilter, type RangeParams } from "@/lib/tz";
 import PerformanceView from "@/components/PerformanceView";
+import DateRangeFilter from "@/components/DateRangeFilter";
 import { requireWorkspace } from "@/lib/tenancy";
 
 export const dynamic = "force-dynamic";
 
-const PERIODS = [
-  { value: "today", label: "Today" },
-  { value: "7d", label: "7 days" },
-  { value: "30d", label: "30 days" },
-  { value: "all", label: "All time" },
-];
+const DEFAULT_PERIOD = "30d";
 
 export default async function AnalyticsPage({
   params,
   searchParams,
 }: {
   params: Promise<{ org: string; workspace: string }>;
-  searchParams: Promise<{ period?: string }>;
+  searchParams: Promise<RangeParams>;
 }) {
-  const [{ org, workspace }, { period: raw }] = await Promise.all([params, searchParams]);
+  const [{ org, workspace }, sp] = await Promise.all([params, searchParams]);
   const { ws } = await requireWorkspace(org, workspace);
-  const period = PERIODS.some((p) => p.value === raw) ? raw! : "30d";
   const tz = await getRequestTimeZone();
-  const stats = await getResponseTimeStats(ws.id, { period: period === "all" ? undefined : period, tz });
+  const stats = await getResponseTimeStats(ws.id, { ...rangeFilter(sp, tz, DEFAULT_PERIOD), tz });
 
   return (
     <div className="content">
       <div className="pf-top">
         <h1 className="page" style={{ marginBottom: 0 }}>Analytics</h1>
-        <div className="filter-group">
-          <div className="filter-pills">
-            {PERIODS.map((p) => (
-              <Link key={p.value} href={`${ws.path}/analytics?period=${p.value}`} className={`pill pf-pill${period === p.value ? " active" : ""}`}>
-                {p.label}
-              </Link>
-            ))}
-          </div>
-        </div>
+        <Suspense>
+          <DateRangeFilter defaultPeriod={DEFAULT_PERIOD} align="right" />
+        </Suspense>
       </div>
       <p className="sub">How the agent is doing.</p>
 
