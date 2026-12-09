@@ -54,6 +54,10 @@ export function startOfDayInTz(tz: string, now: Date = new Date()): Date {
 export const PERIODS = ["all", "today", "7d", "30d"] as const;
 export type Period = (typeof PERIODS)[number];
 
+export const PERIOD_LABELS: Record<Period, string> = { today: "Today", "7d": "7 days", "30d": "30 days", all: "All time" };
+
+export const isPeriod = (v: string | null | undefined): v is Period => (PERIODS as readonly string[]).includes(v ?? "");
+
 /** Lower bound for a period filter, or null for all time. */
 export function periodStart(period: string | undefined, tz: string, now: Date = new Date()): Date | null {
   switch (period) {
@@ -66,4 +70,87 @@ export function periodStart(period: string | undefined, tz: string, now: Date = 
     default:
       return null;
   }
+}
+
+// ── Time windows ─────────────────────────────────────────────────────────────
+// Every date filter (dashboard, analytics, MCP) resolves to one window:
+// explicit bounds win over the period, and either side may be open.
+
+/** A filter's time selection: a period, or absolute ISO bounds (`from` overrides `period`; `to` is inclusive). */
+export type WindowFilter = { period?: string; from?: string; to?: string };
+export type TimeWindow = { from: Date | null; to: Date | null };
+
+export function resolveWindow(f: WindowFilter, tz: string, now: Date = new Date()): TimeWindow {
+  return {
+    from: f.from ? new Date(f.from) : periodStart(f.period, tz, now),
+    to: f.to ? new Date(f.to) : null,
+  };
+}
+
+const DAY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+/** A calendar day as YYYY-MM-DD that actually exists (rejects 2026-02-30). */
+export function isDay(v: string | null | undefined): v is string {
+  const m = v ? DAY_RE.exec(v) : null;
+  if (!m) return false;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
+}
+
+const addDays = (day: string, n: number) => {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
+};
+
+/** UTC instant of local midnight (in `tz`) starting calendar day `day` (YYYY-MM-DD). */
+export function dayStartInTz(day: string, tz: string): Date {
+  const [y, m, d] = day.split("-").map(Number);
+  const midnightWall = Date.UTC(y, m - 1, d);
+  const guess = midnightWall - tzOffsetMs(new Date(midnightWall), tz);
+  // The offset at that local midnight can differ from the guess (DST, far-from-UTC zones).
+  return new Date(midnightWall - tzOffsetMs(new Date(guess), tz));
+}
+
+/** The dashboard's date filter as URL params: a preset period, or custom local days (YYYY-MM-DD, both inclusive). */
+export type RangeParams = { period?: string; from?: string; to?: string };
+
+/** Valid custom days from the params, in order; null when the filter is a preset period. */
+export function customDays(p: RangeParams): { from?: string; to?: string } | null {
+  let from = isDay(p.from) ? p.from : undefined;
+  let to = isDay(p.to) ? p.to : undefined;
+  if (!from && !to) return null;
+  if (from && to && from > to) [from, to] = [to, from];
+  return { from, to };
+}
+
+/** URL params → the window filter the data layer takes. Custom days cover whole local days in `tz`. */
+export function rangeFilter(p: RangeParams, tz: string, fallback: Period): WindowFilter {
+  const days = customDays(p);
+  if (!days) return { period: isPeriod(p.period) ? p.period : fallback };
+  return {
+    from: days.from ? dayStartInTz(days.from, tz).toISOString() : undefined,
+    to: days.to ? new Date(dayStartInTz(addDays(days.to, 1), tz).getTime() - 1).toISOString() : undefined,
+  };
+}
+
+/** Query string that carries the same date filter to another page. */
+export function rangeQuery(p: RangeParams): string {
+  const days = customDays(p);
+  const q = new URLSearchParams();
+  if (days) {
+    if (days.from) q.set("from", days.from);
+    if (days.to) q.set("to", days.to);
+  } else if (isPeriod(p.period)) {
+    q.set("period", p.period);
+  }
+  return q.toString();
+}
+
+/** "Nov 3 – Nov 15, 2026" for custom days; open ends read "Since …" / "Until …". */
+export function fmtDays(days: { from?: string; to?: string }): string {
+  const fmt = (day: string, year: boolean) =>
+    new Date(`${day}T00:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", ...(year ? { year: "numeric" } : {}) });
+  const { from, to } = days;
+  if (from && to) return from === to ? fmt(from, true) : `${fmt(from, from.slice(0, 4) !== to.slice(0, 4))} – ${fmt(to, true)}`;
+  return from ? `Since ${fmt(from, true)}` : `Until ${fmt(to!, true)}`;
 }

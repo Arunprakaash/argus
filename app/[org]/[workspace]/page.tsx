@@ -7,6 +7,7 @@ import { fmtDuration } from "@/lib/format";
 import { Suspense } from "react";
 import { getRequestTimeZone } from "@/lib/tz-server";
 import { requireWorkspace } from "@/lib/tenancy";
+import { rangeFilter, rangeQuery } from "@/lib/tz";
 
 export const dynamic = "force-dynamic";
 
@@ -15,20 +16,22 @@ export default async function SessionsPage({
   searchParams,
 }: {
   params: Promise<{ org: string; workspace: string }>;
-  searchParams: Promise<{ page?: string; q?: string; status?: string; period?: string }>;
+  searchParams: Promise<{ page?: string; q?: string; status?: string; period?: string; from?: string; to?: string }>;
 }) {
-  const [{ org, workspace }, { page: pageParam, q, status, period }] = await Promise.all([params, searchParams]);
+  const [{ org, workspace }, sp] = await Promise.all([params, searchParams]);
+  const { page: pageParam, q, status } = sp;
   const { ws } = await requireWorkspace(org, workspace);
   const page = Math.max(1, Number(pageParam ?? 1));
 
   const tz = await getRequestTimeZone();
+  const range = rangeFilter(sp, tz, "all");
 
   const [{ sessions, total }, stats, semanticSearch, responseTime] = await Promise.all([
-    listSessions(ws.id, { page, q, status, period, tz }),
-    // Strip follows the period filter so "Today" totals match the table.
-    getDashboardStats(ws.id, { period, tz }),
+    listSessions(ws.id, { page, q, status, ...range, tz }),
+    // Strip follows the date filter so its totals match the table.
+    getDashboardStats(ws.id, { ...range, tz }),
     getSemanticSearchSettings(ws.id),
-    getResponseTimeStats(ws.id, { period, tz }),
+    getResponseTimeStats(ws.id, { ...range, tz }),
   ]);
 
   const totalPages = Math.ceil(total / PAGE_SIZE);
@@ -50,7 +53,7 @@ export default async function SessionsPage({
         cost={stats.cost}
         responseP50={responseTime?.p50 ?? null}
         responseP90={responseTime?.p90 ?? null}
-        responseHref={`${ws.path}/analytics?period=${period ?? "all"}`}
+        responseHref={`${ws.path}/analytics?${rangeQuery({ ...sp, period: sp.period ?? "all" })}`}
       />
 
       <Suspense>

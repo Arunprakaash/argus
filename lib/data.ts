@@ -5,7 +5,7 @@ import { priceUsage, usageFromLiveKit, type CostSummary } from "./pricing";
 import { getAgentProfile, getLiveKitSettings } from "./settings";
 import { toolLabel } from "./agent-profile";
 import { LIVE_IDLE_MS, liveCutoffIso } from "./live";
-import { periodStart } from "./tz";
+import { resolveWindow, type TimeWindow, type WindowFilter } from "./tz";
 import { signInterviewRecording } from "./interview-recording";
 import type { WorkspaceId } from "./tenancy";
 import { peopleById } from "./people-db";
@@ -51,7 +51,7 @@ export type SessionStatus = (typeof SESSION_STATUSES)[number];
 export const ANALYSIS_KINDS = ["coverage_recheck", "issue_detection", "completion", "quality"] as const;
 export type AnalysisKind = (typeof ANALYSIS_KINDS)[number];
 
-export type SessionFilters = {
+export type SessionFilters = WindowFilter & {
   page?: number;
   /** Rows per page; defaults to the dashboard's PAGE_SIZE. */
   pageSize?: number;
@@ -59,10 +59,6 @@ export type SessionFilters = {
   offset?: number;
   q?: string;
   status?: string;
-  period?: string;
-  /** Absolute bounds (ISO); `from` overrides `period`. */
-  from?: string;
-  to?: string;
   /** Only sessions with at least one flag (of `flagType`, when set). */
   withFlags?: boolean;
   flagType?: string;
@@ -79,7 +75,7 @@ export async function listSessions(
   ws: WorkspaceId,
   filters: SessionFilters = {},
 ): Promise<{ sessions: SessionRow[]; total: number }> {
-  const { page = 1, pageSize = PAGE_SIZE, q, status, period, tz = "UTC" } = filters;
+  const { page = 1, pageSize = PAGE_SIZE, q, status, tz = "UTC" } = filters;
   const from = filters.offset ?? (page - 1) * pageSize;
   const to = from + pageSize - 1;
   const flagJoin = filters.withFlags || filters.flagType ? ", matched_flags:flags!inner(type)" : "";
@@ -106,9 +102,9 @@ export async function listSessions(
     query = query.eq("status", status);
   }
 
-  const since = filters.from ? new Date(filters.from) : periodStart(period, tz);
-  if (since) query = query.gte("created_at", since.toISOString());
-  if (filters.to) query = query.lte("created_at", new Date(filters.to).toISOString());
+  const win = resolveWindow(filters, tz);
+  if (win.from) query = query.gte("created_at", win.from.toISOString());
+  if (win.to) query = query.lte("created_at", win.to.toISOString());
   if (filters.flagType) query = query.eq("matched_flags.type", filters.flagType);
 
   const { data, count, error } = await query;
@@ -148,6 +144,11 @@ type StatsRpc = {
   usage: UsageRow[];
 };
 
+/** A filter's window as the stats functions' bounds (null = open). */
+function windowArgs({ from, to }: TimeWindow) {
+  return { p_from: from?.toISOString() ?? null, p_to: to?.toISOString() ?? null };
+}
+
 /** Costs use the plan chosen in Integrations → LiveKit. */
 const costPlan = async (ws: WorkspaceId) => (await getLiveKitSettings(ws)).plan;
 
@@ -155,13 +156,12 @@ const costPlan = async (ws: WorkspaceId) => (await getLiveKitSettings(ws)).plan;
 // LiveKit's published price list (lib/pricing.ts).
 export async function getDashboardStats(
   ws: WorkspaceId,
-  opts: { period?: string; tz?: string } = {},
+  opts: WindowFilter & { tz?: string } = {},
 ): Promise<DashboardStats> {
-  const since = periodStart(opts.period, opts.tz ?? "UTC");
   const [{ data, error }, plan] = await Promise.all([
     db().rpc("dashboard_stats", {
       p_workspace: ws,
-      p_from: since ? since.toISOString() : null,
+      ...windowArgs(resolveWindow(opts, opts.tz ?? "UTC")),
       p_idle: `${LIVE_IDLE_MS / 1000} seconds`,
     }),
     costPlan(ws),
@@ -329,13 +329,12 @@ export type ResponseTimeStats = {
 /** Response-time aggregates for the period. Null if the RPC isn't deployed yet. */
 export async function getResponseTimeStats(
   ws: WorkspaceId,
-  opts: { period?: string; tz?: string } = {},
+  opts: WindowFilter & { tz?: string } = {},
 ): Promise<ResponseTimeStats | null> {
   const tz = opts.tz ?? "UTC";
-  const since = periodStart(opts.period, tz);
   const { data, error } = await db().rpc("response_time_stats", {
     p_workspace: ws,
-    p_from: since ? since.toISOString() : null,
+    ...windowArgs(resolveWindow(opts, tz)),
     p_tz: tz,
   });
   if (error) {
@@ -355,13 +354,12 @@ export type FlagRow = {
 };
 
 /** Flags across sessions, newest first, with per-type counts for the same window. */
-export async function listFlags(ws: WorkspaceId, opts: { type?: string; period?: string; tz?: string; limit: number; offset?: number }): Promise<{
+export async function listFlags(ws: WorkspaceId, opts: WindowFilter & { type?: string; tz?: string; limit: number; offset?: number }): Promise<{
   flags: FlagRow[];
   counts: { type: string; count: number }[];
   total: number;
 }> {
-  const tz = opts.tz ?? "UTC";
-  const since = periodStart(opts.period, tz);
+  const win = resolveWindow(opts, opts.tz ?? "UTC");
   const offset = opts.offset ?? 0;
 
   let query = db()
@@ -371,11 +369,12 @@ export async function listFlags(ws: WorkspaceId, opts: { type?: string; period?:
     .order("ts", { ascending: false, nullsFirst: false })
     .range(offset, offset + opts.limit - 1);
   if (opts.type) query = query.eq("type", opts.type);
-  if (since) query = query.gte("ts", since.toISOString());
+  if (win.from) query = query.gte("ts", win.from.toISOString());
+  if (win.to) query = query.lte("ts", win.to.toISOString());
 
   const [rows, counts] = await Promise.all([
     query,
-    db().rpc("flag_counts", { p_workspace: ws, p_from: since ? since.toISOString() : null }),
+    db().rpc("flag_counts", { p_workspace: ws, ...windowArgs(win) }),
   ]);
   if (rows.error) throw new Error(`listFlags: ${rows.error.message}`);
   if (counts.error) throw new Error(`flag_counts: ${counts.error.message}`);

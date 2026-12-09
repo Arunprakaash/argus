@@ -3,7 +3,7 @@ import { listFlags } from "../../data";
 import { mcpConfig, sessionUrl } from "../config";
 import { defineTool, READ_ONLY } from "../define";
 import { PERMISSIONS } from "../../permissions";
-import { Cursor, cursor, limitSchema, NextCursor, Period, Tz } from "../schemas";
+import { Cursor, cursor, From, limitSchema, NextCursor, Period, To, Tz } from "../schemas";
 import { candidateName, clip, epochSec, secondsFrom } from "../shape";
 
 const page = mcpConfig.page.flags;
@@ -20,6 +20,8 @@ export default defineTool({
   input: z.strictObject({
     type: z.string().trim().max(64).optional().describe("Only this flag type (see counts for the types in use)"),
     period: Period.default(mcpConfig.defaultPeriod.flags),
+    from: From.optional(),
+    to: To.optional(),
     tz: Tz.optional(),
     limit: limitSchema(page),
     cursor: Cursor.optional(),
@@ -40,10 +42,10 @@ export default defineTool({
     ),
     next_cursor: NextCursor,
   }),
-  async run({ type, period, tz, limit, cursor: after }, { ws }) {
+  async run({ type, period, from, to, tz, limit, cursor: after }, { ws }) {
     const offset = cursor.decode(after);
     const withText = ws.permissions.includes(PERMISSIONS.transcriptsRead);
-    const { flags, counts, total } = await listFlags(ws.id, { type, period, tz, limit, offset });
+    const { flags, counts, total } = await listFlags(ws.id, { type, period, from, to, tz, limit, offset });
     return {
       summary: counts.length
         ? `Flags this period: ${counts.map((c) => `${c.type} ${c.count}`).join(", ")}.`

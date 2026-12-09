@@ -65,7 +65,7 @@ export function registerPrompts(server: McpServer, principal: Principal): void {
       user(
         [
           `Check whether the agent Argus monitors got worse after ${since}.`,
-          `Compare before and after using ${getResponseTimeStats.name} (daily trend), ${searchSessions.name} with from/to for completion vs abandonment, and ${listFlags.name}.`,
+          `Compare before and after with from/to on each tool: ${getResponseTimeStats.name} (daily trend), ${searchSessions.name} for completion vs abandonment, and ${listFlags.name}.`,
           "Say clearly whether anything regressed, by how much, and which sessions show it.",
         ].join("\n"),
       ),
