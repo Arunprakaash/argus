@@ -4,12 +4,10 @@ import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { CalendarIcon } from "./icons";
 import { usePopover } from "./use-popover";
+import RangeCalendar, { type DayRange } from "./RangeCalendar";
 import { PERIOD_LABELS, customDays, fmtDays, isPeriod, type Period } from "@/lib/tz";
 
 const PRESETS = Object.entries(PERIOD_LABELS) as [Period, string][];
-
-/** Today as YYYY-MM-DD in the browser's zone (the same zone the server filters in). */
-const localToday = () => new Date().toLocaleDateString("en-CA");
 
 /**
  * The date filter every dashboard page shares: preset periods plus a custom
@@ -28,8 +26,7 @@ export default function DateRangeFilter({ defaultPeriod, align = "left", navigat
   const pathname = usePathname();
   const params = useSearchParams();
   const { open, setOpen, ref } = usePopover();
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  const [draft, setDraft] = useState<DayRange>({});
 
   const days = customDays({ from: params.get("from") ?? undefined, to: params.get("to") ?? undefined });
   const raw = params.get("period");
@@ -48,8 +45,7 @@ export default function DateRangeFilter({ defaultPeriod, align = "left", navigat
 
   function toggleCustom() {
     if (open) return setOpen(false);
-    setFrom(days?.from ?? "");
-    setTo(days?.to ?? "");
+    setDraft(days ?? {});
     setOpen(true);
   }
 
@@ -57,8 +53,8 @@ export default function DateRangeFilter({ defaultPeriod, align = "left", navigat
     e.preventDefault();
     setOpen(false);
     go((q) => {
-      if (from) q.set("from", from);
-      if (to) q.set("to", to);
+      if (draft.from) q.set("from", draft.from);
+      if (draft.to) q.set("to", draft.to);
     });
   }
 
@@ -66,8 +62,6 @@ export default function DateRangeFilter({ defaultPeriod, align = "left", navigat
     setOpen(false);
     pickPeriod(defaultPeriod);
   }
-
-  const today = open ? localToday() : "";
 
   return (
     <div className="dr" ref={ref}>
@@ -93,20 +87,16 @@ export default function DateRangeFilter({ defaultPeriod, align = "left", navigat
 
       {open && (
         <form className={`pop dr-pop ${align}`} role="dialog" aria-label="Custom date range" onSubmit={apply}>
-          <div className="dr-fields">
-            <label className="field-group">
-              <span className="field-label">From</span>
-              <input className="inp" type="date" value={from} max={to || today} onChange={(e) => setFrom(e.target.value)} autoFocus />
-            </label>
-            <label className="field-group">
-              <span className="field-label">To</span>
-              <input className="inp" type="date" value={to} min={from || undefined} max={today} onChange={(e) => setTo(e.target.value)} />
-            </label>
-          </div>
-          <p className="field-hint">Whole days in your timezone. Leave one side empty for an open range.</p>
-          <div className="dr-actions">
-            {days && <button type="button" className="btn" onClick={clear}>Clear</button>}
-            <button type="submit" className="btn btn-primary" disabled={!from && !to}>Apply</button>
+          <RangeCalendar value={draft} onChange={setDraft} />
+          <div className="dr-foot">
+            <span className="dr-sum">
+              <b>{draft.from ? fmtDays(draft) : "Pick a start day"}</b>
+              <small>{draft.from && !draft.to ? "Pick an end day, or apply as is" : "Days in your timezone"}</small>
+            </span>
+            <div className="dr-actions">
+              {days && <button type="button" className="btn" onClick={clear}>Clear</button>}
+              <button type="submit" className="btn btn-primary" disabled={!draft.from}>Apply</button>
+            </div>
           </div>
         </form>
       )}

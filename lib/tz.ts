@@ -97,7 +97,8 @@ export function isDay(v: string | null | undefined): v is string {
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3];
 }
 
-const addDays = (day: string, n: number) => {
+/** Calendar day `n` days after `day` (both YYYY-MM-DD). */
+export const addDays = (day: string, n: number) => {
   const [y, m, d] = day.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 };
