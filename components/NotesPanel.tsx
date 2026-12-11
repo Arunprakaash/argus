@@ -3,12 +3,14 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useTimeZone } from "@/components/timezone";
-import { fmtAgo, fmtDate } from "@/lib/format";
+import { fmtAgo, fmtDate, fmtTimecode } from "@/lib/format";
 import { PERMISSIONS } from "@/lib/permissions";
+import { isUuid } from "@/lib/ids";
 import { matchPeople, mentionParts, mentionQuery, toMentionTokens, type Mentionable } from "@/lib/mentions";
 import type { Note, NoteThread } from "@/lib/notes";
 import Avatar from "./Avatar";
-import { ArrowUpIcon, ChatIcon, CheckIcon, FilterIcon, MoreIcon, UndoIcon } from "./icons";
+import { ArrowUpIcon, ChatIcon, CheckIcon, ClockIcon, FilterIcon, MoreIcon, UndoIcon, XIcon } from "./icons";
+import { usePlayer } from "./player";
 import { usePopover } from "./use-popover";
 import { useCan } from "./workspace-context";
 
@@ -17,14 +19,14 @@ import { useCan } from "./workspace-context";
 // thread first, under the box for a new note. Replies stay folded until you
 // open the thread; the open thread shows them and its reply box. Type @ to
 // mention someone who can open this workspace; the inbox links back here
-// with ?note=<id>, which opens that thread and scrolls to the note.
+// with ?note=<id>, which opens that thread and scrolls to the note. With a
+// recording, a new note can be pinned to the moment the replay is at; the
+// note's time then jumps the replay back there.
 
 export type NoteViewer = { id: string; label: string };
 
 /** Who can be mentioned, who's reading, and which note the URL points at. */
 const Ctx = createContext<{ people: Mentionable[]; viewerId: string; focusId: string | null }>({ people: [], viewerId: "", focusId: null });
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const FILTERS = [
   { id: "open", label: "Open", empty: "No open notes." },
@@ -38,7 +40,14 @@ const MAX_COMPOSER_HEIGHT = 160;
 
 type Api = (method: "GET" | "POST" | "PATCH" | "DELETE", body?: object) => Promise<boolean>;
 
-export default function NotesPanel({ sessionId, initial, viewer, people }: { sessionId: string; initial: NoteThread[]; viewer: NoteViewer; people: Mentionable[] }) {
+export default function NotesPanel({ sessionId, initial, viewer, people, canPin }: {
+  sessionId: string;
+  initial: NoteThread[];
+  viewer: NoteViewer;
+  people: Mentionable[];
+  /** The session has a recording, so a note can be pinned to a moment of it. */
+  canPin: boolean;
+}) {
   const canWrite = useCan(PERMISSIONS.notesWrite);
   const canDeleteAny = useCan(PERMISSIONS.workspaceManage);
   const [threads, setThreads] = useState<NoteThread[]>(initial);
@@ -46,7 +55,7 @@ export default function NotesPanel({ sessionId, initial, viewer, people }: { ses
   const [filter, setFilter] = useState<Filter>("open");
   const [activeId, setActiveId] = useState<string | null>(null);
   const noteParam = useSearchParams().get("note");
-  const focusId = noteParam && UUID.test(noteParam) ? noteParam : null;
+  const focusId = isUuid(noteParam) ? noteParam : null;
 
   /** Every change answers with the session's threads. */
   const api: Api = useCallback(async (method, body) => {
@@ -55,7 +64,11 @@ export default function NotesPanel({ sessionId, initial, viewer, people }: { ses
       method,
       headers: body ? { "Content-Type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
-    });
+    }).catch(() => null);
+    if (!res) {
+      setError("Couldn't reach Argus. Check your connection and try again.");
+      return false;
+    }
     const data = await res.json().catch(() => null);
     if (!res.ok) {
       setError(data?.error ?? "Something went wrong. Try again.");
@@ -104,7 +117,7 @@ export default function NotesPanel({ sessionId, initial, viewer, people }: { ses
       <div className="nc-scroll">
         {canWrite ? (
           <div className="nc-new">
-            <Composer placeholder="Add a note, @ to mention" onSubmit={(note) => api("POST", { note })} />
+            <Composer placeholder="Add a note, @ to mention" pinnable={canPin} onSubmit={(note, atSec) => api("POST", { note, atSec })} />
           </div>
         ) : (
           <p className="nc-readonly">Read-only. You can read notes but not add them.</p>
@@ -213,6 +226,7 @@ function Thread({ thread: t, active, onActivate, api, canWrite, canDelete }: {
     <li className={`nc-thread${active ? " hot" : ""}${t.resolved ? " resolved" : ""}`} onClick={onActivate} onFocus={onActivate}>
       <NoteView
         note={t}
+        atSec={t.atSec}
         icons={
           <>
             {canWrite && (t.resolved ? (
@@ -252,9 +266,10 @@ function Thread({ thread: t, active, onActivate, api, canWrite, canDelete }: {
   );
 }
 
-function NoteView({ note: n, icons }: { note: Note; icons?: React.ReactNode }) {
+function NoteView({ note: n, atSec = null, icons }: { note: Note; atSec?: number | null; icons?: React.ReactNode }) {
   const { focusId, viewerId } = useContext(Ctx);
   const tz = useTimeZone();
+  const { seek } = usePlayer();
   return (
     <div id={`note-${n.id}`} className={`nc-note${focusId === n.id ? " nc-focus" : ""}`}>
       <div className="nc-top">
@@ -269,6 +284,11 @@ function NoteView({ note: n, icons }: { note: Note; icons?: React.ReactNode }) {
         {icons && <span className="nc-icons">{icons}</span>}
       </div>
       <div className="nc-body">
+        {atSec !== null && (
+          <button type="button" className="nc-at" title="Play from here" onClick={(e) => { e.stopPropagation(); seek(atSec); }}>
+            <ClockIcon size={12} />{fmtTimecode(atSec)}
+          </button>
+        )}
         {mentionParts(n.body).map((part, i) => typeof part === "string" ? part : (
           <span key={i} className={`mention${part.id === viewerId ? " me" : ""}`}>@{n.mentions[part.id] ?? "someone"}</span>
         ))}
@@ -281,8 +301,15 @@ function NoteView({ note: n, icons }: { note: Note; icons?: React.ReactNode }) {
  * A box that grows with its text. Enter sends, Shift+Enter is a new line,
  * Escape clears it. @ opens the list of people to mention.
  */
-function Composer({ placeholder, onSubmit }: { placeholder: string; onSubmit: (note: string) => Promise<boolean> }) {
+function Composer({ placeholder, pinnable = false, onSubmit }: {
+  placeholder: string;
+  /** Offer to pin the note to where the replay is. */
+  pinnable?: boolean;
+  onSubmit: (note: string, atSec: number | null) => Promise<boolean>;
+}) {
   const { people } = useContext(Ctx);
+  const player = usePlayer();
+  const [atSec, setAtSec] = useState<number | null>(null);
   const area = useRef<HTMLTextAreaElement>(null);
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
@@ -327,6 +354,7 @@ function Composer({ placeholder, onSubmit }: { placeholder: string; onSubmit: (n
 
   function clear() {
     setNote("");
+    setAtSec(null);
     setPicked([]);
     setQuery(null);
   }
@@ -334,37 +362,46 @@ function Composer({ placeholder, onSubmit }: { placeholder: string; onSubmit: (n
   async function submit() {
     if (!note.trim() || saving) return;
     setSaving(true);
-    const ok = await onSubmit(toMentionTokens(note, picked));
-    setSaving(false);
-    if (ok) clear();
+    try {
+      if (await onSubmit(toMentionTokens(note, picked), atSec)) clear();
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
     <form className="nc-composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      <textarea
-        ref={area}
-        className="nc-input"
-        rows={1}
-        placeholder={placeholder}
-        aria-label={placeholder}
-        value={note}
-        onChange={(e) => { setNote(e.target.value); track(e.target); }}
-        onSelect={(e) => track(e.currentTarget)}
-        onBlur={() => setQuery(null)}
-        onKeyDown={(e) => {
-          if (listOpen) {
-            if (e.key === "ArrowDown") { e.preventDefault(); setActive((i) => (i + 1) % matches.length); return; }
-            if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => (i - 1 + matches.length) % matches.length); return; }
-            if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(matches[active]); return; }
-            if (e.key === "Escape") { e.preventDefault(); setQuery(null); return; }
-          }
-          // Enter sends; Shift+Enter is a new line. Not while an IME is composing text.
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
-          if (e.key === "Escape") { e.preventDefault(); clear(); e.currentTarget.blur(); }
-        }}
-        aria-autocomplete="list"
-        aria-expanded={listOpen}
-      />
+      <div className="nc-field">
+        <textarea
+          ref={area}
+          className="nc-input"
+          rows={1}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          value={note}
+          onChange={(e) => { setNote(e.target.value); track(e.target); }}
+          onSelect={(e) => track(e.currentTarget)}
+          onBlur={() => setQuery(null)}
+          onKeyDown={(e) => {
+            if (listOpen) {
+              if (e.key === "ArrowDown") { e.preventDefault(); setActive((i) => (i + 1) % matches.length); return; }
+              if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => (i - 1 + matches.length) % matches.length); return; }
+              if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(matches[active]); return; }
+              if (e.key === "Escape") { e.preventDefault(); setQuery(null); return; }
+            }
+            // Enter sends; Shift+Enter is a new line. Not while an IME is composing text.
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
+            if (e.key === "Escape") { e.preventDefault(); clear(); e.currentTarget.blur(); }
+          }}
+          aria-autocomplete="list"
+          aria-expanded={listOpen}
+        />
+        {note.trim() && (
+          <button type="submit" className="nc-send" disabled={saving} title="Send (Enter)" aria-label="Send">
+            <ArrowUpIcon size={14} strokeWidth={2.4} />
+          </button>
+        )}
+      </div>
       {listOpen && (
         <div className="pop mention-list" role="listbox" aria-label="Mention someone" style={pos}>
           {matches.map((p, i) => (
@@ -383,11 +420,15 @@ function Composer({ placeholder, onSubmit }: { placeholder: string; onSubmit: (n
           ))}
         </div>
       )}
-      {note.trim() && (
-        <button type="submit" className="nc-send" disabled={saving} title="Send (Enter)" aria-label="Send">
-          <ArrowUpIcon size={14} strokeWidth={2.4} />
+      {pinnable && (atSec === null ? (
+        <button type="button" className="nc-pin" onMouseDown={(e) => e.preventDefault()} onClick={() => setAtSec(player.time())}>
+          <ClockIcon size={12} />Pin to the current replay time
         </button>
-      )}
+      ) : (
+        <button type="button" className="nc-at pinned" title="Unpin" aria-label={`Pinned at ${fmtTimecode(atSec)}; unpin`} onClick={() => setAtSec(null)}>
+          <ClockIcon size={12} />{fmtTimecode(atSec)}<XIcon size={11} />
+        </button>
+      ))}
     </form>
   );
 }

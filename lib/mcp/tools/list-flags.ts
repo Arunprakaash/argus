@@ -37,7 +37,7 @@ export default defineTool({
         ts: z.string().nullable(),
         t: z.number().nullable().describe("Seconds from session start"),
         detail: z.string().optional().describe("Tool arguments; needs transcripts:read; may quote the person on the call"),
-        url: z.string(),
+        url: z.string().describe("Opens the replay at the flag"),
       }),
     ),
     next_cursor: NextCursor,
@@ -53,15 +53,18 @@ export default defineTool({
       data: {
         counts,
         total,
-        flags: flags.map((f) => ({
-          session_id: f.session_id,
-          candidate: candidateName(f.candidate_name),
-          type: f.type,
-          ts: f.ts,
-          t: secondsFrom(epochSec(f.session_started_at), f.ts),
-          ...(withText && f.data && Object.keys(f.data).length ? { detail: clip(JSON.stringify(f.data)) } : {}),
-          url: sessionUrl(ws.ref, f.session_id),
-        })),
+        flags: flags.map((f) => {
+          const t = secondsFrom(epochSec(f.session_started_at), f.ts);
+          return {
+            session_id: f.session_id,
+            candidate: candidateName(f.candidate_name),
+            type: f.type,
+            ts: f.ts,
+            t,
+            ...(withText && f.data && Object.keys(f.data).length ? { detail: clip(JSON.stringify(f.data)) } : {}),
+            url: sessionUrl(ws.ref, f.session_id, { at: t }),
+          };
+        }),
         next_cursor: cursor.next(offset, limit, total),
       },
     };

@@ -11,10 +11,10 @@ import KeyboardShortcuts from "./KeyboardShortcuts";
 import WorkspaceSwitcher, { type SwitcherOrg } from "./WorkspaceSwitcher";
 import { BreadcrumbProvider } from "./breadcrumb-context";
 import { TimeZoneProvider } from "./timezone";
-import { ArrowLeftIcon, BotIcon, ChartIcon, CodeIcon, GearIcon, GridIcon, LinkIcon, ListIcon, PlugIcon, UsersIcon } from "./icons";
+import { ArrowLeftIcon, BotIcon, ChartIcon, CodeIcon, FlaskIcon, GearIcon, GridIcon, LinkIcon, ListIcon, PlugIcon, UsersIcon } from "./icons";
 
 const NAV_ICONS = {
-  sessions: ListIcon, analytics: ChartIcon, integrations: LinkIcon, mcp: PlugIcon, functions: CodeIcon,
+  sessions: ListIcon, analytics: ChartIcon, integrations: LinkIcon, mcp: PlugIcon, functions: CodeIcon, testCases: FlaskIcon,
   settings: GearIcon, members: UsersIcon, workspaces: GridIcon, agent: BotIcon, back: ArrowLeftIcon,
 } as const;
 export type NavIcon = keyof typeof NAV_ICONS;
@@ -43,6 +43,7 @@ export default function AppShell({
   crumbs,
   switcher,
   current,
+  navExtra,
   children,
 }: {
   viewer: AccountViewer;
@@ -55,6 +56,8 @@ export default function AppShell({
   switcher: SwitcherOrg[];
   /** Selected org / workspace slugs in the switcher. */
   current: { org: string; workspace: string | null };
+  /** Shown under the main nav (a workspace's saved views). */
+  navExtra?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const [collapsed, setCollapsed] = useState(initial);
@@ -135,6 +138,7 @@ export default function AppShell({
           <nav className="nav">
             {nav.items.map((item) => <NavLink key={item.href} item={item} />)}
           </nav>
+          {navExtra}
           <div className="side-foot">
             <nav className="nav">
               <Inbox userId={viewer.id} />

@@ -1,3 +1,5 @@
+import { withMoment } from "../moments";
+import { testCasesPath } from "../slug";
 import { env, intEnv } from "../env";
 import pkg from "../../package.json";
 import type { Period } from "../tz";
@@ -30,6 +32,7 @@ export const mcpConfig = {
     meaning: { default: 8, max: 20 },
     transcript: { default: intEnv("MCP_TRANSCRIPT_PAGE", 80), max: 200 },
     flags: { default: intEnv("MCP_FLAGS_PAGE", 30), max: 100 },
+    testCases: { default: intEnv("MCP_TEST_CASES_PAGE", 20), max: 100 },
   },
 
   /** Default windows when the caller doesn't pass a period. */
@@ -47,6 +50,15 @@ export const mcpConfig = {
   },
 } as const;
 
-/** Dashboard link to a session; `wsRef` is "org/workspace". */
-export const sessionUrl = (wsRef: string, id: string, tab?: string) =>
-  `${env.appUrl()}/${wsRef}/sessions/${id}${tab ? `?tab=${encodeURIComponent(tab)}` : ""}`;
+/**
+ * Dashboard link to a session; `wsRef` is "org/workspace". `tab` opens a tab;
+ * `at` (seconds from the call's start) opens the replay at that moment.
+ */
+export function sessionUrl(wsRef: string, id: string, opts: { tab?: string; at?: number | null } = {}): string {
+  const path = `${env.appUrl()}/${wsRef}/sessions/${id}`;
+  const withTab = opts.tab ? `${path}?tab=${encodeURIComponent(opts.tab)}` : path;
+  return opts.at != null ? withMoment(withTab, opts.at) : withTab;
+}
+
+/** Dashboard link to a test case; `wsRef` is "org/workspace". */
+export const testCaseUrl = (wsRef: string, id: string) => `${env.appUrl()}${testCasesPath(`/${wsRef}`, id)}`;

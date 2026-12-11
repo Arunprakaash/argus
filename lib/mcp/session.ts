@@ -44,7 +44,15 @@ export const SessionSummary = z.object({
     slowest: z.object({ n: z.number().int(), sec: z.number(), cause: z.enum(STAGE_KEYS) }).nullable(),
   }),
   tools: z.array(z.object({ label: z.string(), count: z.number().int() })),
-  notes: z.array(z.object({ author: z.string().nullable(), note: z.string(), created_at: z.string() })),
+  notes: z.array(z.object({
+    author: z.string().nullable(),
+    note: z.string(),
+    created_at: z.string(),
+    resolved: z.boolean(),
+    t: z.number().nullable().describe("The moment the note is pinned to, seconds from session start"),
+    url: z.string().nullable().describe("Opens the replay at that moment"),
+    replies: z.array(z.object({ author: z.string().nullable(), note: z.string(), created_at: z.string() })),
+  })),
   url: z.string(),
 });
 export type SessionSummary = z.infer<typeof SessionSummary>;
@@ -90,6 +98,8 @@ export function toSessionSummary(ws: McpWorkspace, d: SessionDetail): SessionSum
       note: clip(noteText(t), 1000),
       created_at: t.createdAt,
       resolved: t.resolved !== null,
+      t: t.atSec,
+      url: t.atSec !== null ? sessionUrl(ws.ref, String(s.id), { at: t.atSec }) : null,
       replies: t.replies.map((r) => ({ author: r.author.name, note: clip(noteText(r), 1000), created_at: r.createdAt })),
     })),
     url: sessionUrl(ws.ref, String(s.id)),

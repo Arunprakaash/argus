@@ -8,6 +8,7 @@ import { Suspense } from "react";
 import { getRequestTimeZone } from "@/lib/tz-server";
 import { requireWorkspace } from "@/lib/tenancy";
 import { rangeFilter, rangeQuery } from "@/lib/tz";
+import type { SessionFilters } from "@/lib/saved-views-shape";
 
 export const dynamic = "force-dynamic";
 
@@ -16,7 +17,7 @@ export default async function SessionsPage({
   searchParams,
 }: {
   params: Promise<{ org: string; workspace: string }>;
-  searchParams: Promise<{ page?: string; q?: string; status?: string; period?: string; from?: string; to?: string }>;
+  searchParams: Promise<SessionFilters & { page?: string }>;
 }) {
   const [{ org, workspace }, sp] = await Promise.all([params, searchParams]);
   const { page: pageParam, q, status } = sp;

@@ -4,7 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import { fmtTimecode, titleCase } from "@/lib/format";
 import { flagTypeFor, toolLabel, type AgentProfile } from "@/lib/agent-profile";
 import { useAgentProfile, useToolLabel, useTerms } from "./agent-profile-context";
-import TranscriptTurn, { CallTime } from "./TranscriptTurn";
+import TranscriptTurn from "./TranscriptTurn";
+import ToolCallRow from "./ToolCallRow";
+import { usePlayerHandle } from "./player";
+import {
+  activeKeyAtTime, anchorMs, itemKey, itemStartSec, mergeTranscript, offsetSec,
+  type MergedItem, type ToolEventRow, type TurnItem, type TurnRow,
+} from "@/lib/transcript-timeline";
 import type { Reply } from "@/lib/response-time";
 
 type BBox = { x1: number; y1: number; x2: number; y2: number };
@@ -35,65 +41,6 @@ type OverlayBox = {
 
 const BOX_LEAD_SEC = 0.25;
 const BOX_HOLD_SEC = 3;
-
-const TOOL_COLOR = "var(--muted)";
-
-type MergedItem =
-  | { _kind: "turn"; id: string; role: string; text: string; ts: string; interrupted?: boolean }
-  | { _kind: "tool"; _idx: number; ts: string; name: string; args: unknown; output: unknown };
-
-function itemKey(item: MergedItem): string {
-  return item._kind === "turn" ? item.id : `tool-${item._idx}`;
-}
-
-function mergeTranscript(transcript: { id: string; role: string; text: string; ts: string; interrupted?: boolean }[], toolEvents: { ts: string; payload?: { function_calls?: { name?: string; arguments?: unknown }[]; function_call_outputs?: unknown[] } }[]): MergedItem[] {
-  const toolItems: Extract<MergedItem, { _kind: "tool" }>[] = [];
-  let idx = 0;
-  for (const ev of toolEvents) {
-    const calls = ev.payload?.function_calls ?? [];
-    const outputs = ev.payload?.function_call_outputs ?? [];
-    calls.forEach((c, i) => {
-      toolItems.push({
-        _kind: "tool",
-        _idx: idx++,
-        ts: ev.ts,
-        name: c.name ?? "",
-        args: c.arguments ?? null,
-        output: outputs[i] ?? null,
-      });
-    });
-  }
-  return [
-    ...transcript.map((t) => ({ _kind: "turn" as const, ...t })),
-    ...toolItems,
-  ].sort((a, b) => new Date(a.ts).getTime() - new Date(b.ts).getTime());
-}
-
-function anchorMs(startedAt: string | null, merged: MergedItem[]): number {
-  if (startedAt) return new Date(startedAt).getTime();
-  if (merged.length === 0) return 0;
-  return new Date(merged[0].ts).getTime();
-}
-
-function tsToOffsetSec(ts: string, anchor: number): number {
-  return Math.max(0, (new Date(ts).getTime() - anchor) / 1000);
-}
-
-/** Offset where an item's spoken/active window begins (previous item end, or 0). */
-function itemStartSec(merged: MergedItem[], index: number, anchor: number): number {
-  if (index <= 0) return 0;
-  return tsToOffsetSec(merged[index - 1].ts, anchor);
-}
-
-function activeKeyAtTime(merged: MergedItem[], anchor: number, currentSec: number): string | null {
-  if (merged.length === 0) return null;
-  for (let i = 0; i < merged.length; i++) {
-    const start = itemStartSec(merged, i, anchor);
-    const end = tsToOffsetSec(merged[i].ts, anchor);
-    if (currentSec >= start && currentSec < end) return itemKey(merged[i]);
-  }
-  return itemKey(merged[merged.length - 1]);
-}
 
 function scrollRowToTop(container: HTMLDivElement, row: HTMLElement) {
   const top = row.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
@@ -128,13 +75,13 @@ function timelineDuration(
   if (videoDuration > 0) return videoDuration;
   if (durationSec && durationSec > 0) return durationSec;
   if (markers.length === 0) return 0;
-  return Math.max(...markers.map((m) => tsToOffsetSec(m.ts, anchor)));
+  return Math.max(...markers.map((m) => offsetSec(m.ts, anchor)));
 }
 
 function flagOffsetSec(flag: ReplayFlag, anchor: number): number {
   const elapsed = flag.data?.elapsed_interview_seconds;
   if (typeof elapsed === "number" && Number.isFinite(elapsed) && elapsed >= 0) return elapsed;
-  return tsToOffsetSec(flag.ts, anchor);
+  return offsetSec(flag.ts, anchor);
 }
 
 function isValidBox(box: BBox | undefined): box is BBox {
@@ -283,7 +230,7 @@ function buildTimelineMarkers(flags: ReplayFlag[], merged: MergedItem[], profile
 function activeMarkerIdAtTime(markers: TimelineMarker[], anchor: number, currentSec: number): string | null {
   let active: string | null = null;
   for (const marker of markers) {
-    if (tsToOffsetSec(marker.ts, anchor) <= currentSec) active = marker.id;
+    if (offsetSec(marker.ts, anchor) <= currentSec) active = marker.id;
     else break;
   }
   return active;
@@ -517,7 +464,7 @@ function FlagTimeline({
           >
             {duration > 0 && <div className="replay-flag-playhead" style={{ left: `${playPct}%` }} />}
             {markers.map((marker) => {
-              const offset = tsToOffsetSec(marker.ts, anchor);
+              const offset = offsetSec(marker.ts, anchor);
               const pct = duration > 0 ? Math.min(100, Math.max(0, (offset / duration) * 100)) : 0;
               return (
                 <button
@@ -536,7 +483,7 @@ function FlagTimeline({
           </div>
           <ul className="replay-flag-list">
             {markers.map((marker) => {
-              const offset = tsToOffsetSec(marker.ts, anchor);
+              const offset = offsetSec(marker.ts, anchor);
               return (
                 <li key={marker.id}>
                   <button
@@ -559,50 +506,6 @@ function FlagTimeline({
   );
 }
 
-function ToolCallRow({ item, active, startMs }: { item: Extract<MergedItem, { _kind: "tool" }>; active: boolean; startMs: number }) {
-  const [open, setOpen] = useState(false);
-  const label = useToolLabel();
-  const c = TOOL_COLOR;
-  return (
-    <div className={`replay-tool${active ? " active" : ""}`} data-replay-key={itemKey(item)}>
-      <div
-        onClick={() => setOpen((o) => !o)}
-        style={{
-          display: "flex", alignItems: "center", gap: 10,
-          padding: "8px 14px", cursor: "pointer",
-          background: `color-mix(in srgb, ${c} ${open ? 21 : 13}%, transparent)`,
-          fontSize: 12,
-        }}
-      >
-        <span style={{ color: c, fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", flexShrink: 0 }}>Tool call</span>
-        <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--text)" }}>{label(item.name)}</span>
-        <CallTime iso={item.ts} startMs={startMs} />
-        <span style={{ color: "var(--muted)", fontSize: 10 }}>{open ? "▲" : "▼"}</span>
-      </div>
-      {open && (
-        <div style={{ background: `color-mix(in srgb, ${c} 5%, transparent)`, borderTop: `1px solid color-mix(in srgb, ${c} 19%, transparent)`, padding: "10px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
-          {item.args != null && (
-            <div>
-              <div style={{ fontSize: 10, textTransform: "uppercase", color: "var(--muted)", marginBottom: 3, letterSpacing: "0.06em" }}>Arguments</div>
-              <pre style={{ margin: 0, fontFamily: "var(--mono)", fontSize: 11, whiteSpace: "pre-wrap", wordBreak: "break-all", color: "var(--text)", background: "var(--bg)", padding: "8px", border: "1px solid var(--border)" }}>
-                {typeof item.args === "string" ? item.args : JSON.stringify(item.args, null, 2)}
-              </pre>
-            </div>
-          )}
-          {item.output != null && (
-            <div>
-              <div style={{ fontSize: 10, textTransform: "uppercase", color: "var(--muted)", marginBottom: 3, letterSpacing: "0.06em" }}>Output</div>
-              <pre style={{ margin: 0, fontFamily: "var(--mono)", fontSize: 11, whiteSpace: "pre-wrap", wordBreak: "break-all", color: "var(--text)", background: "var(--bg)", padding: "8px", border: "1px solid var(--border)" }}>
-                {typeof item.output === "string" ? item.output : JSON.stringify(item.output, null, 2)}
-              </pre>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
 export default function TranscriptReplayPanel({
   sessionId,
   videoUrl: initialVideoUrl,
@@ -617,8 +520,8 @@ export default function TranscriptReplayPanel({
   sessionId: string;
   videoUrl: string;
   expiresInSec?: number;
-  transcript: { id: string; role: string; text: string; ts: string; interrupted?: boolean }[];
-  toolEvents: { ts: string; payload?: { function_calls?: { name?: string; arguments?: unknown }[]; function_call_outputs?: unknown[] } }[];
+  transcript: TurnRow[];
+  toolEvents: ToolEventRow[];
   startedAt: string | null;
   durationSec?: number | null;
   flags?: ReplayFlag[];
@@ -718,24 +621,16 @@ export default function TranscriptReplayPanel({
     setVideoDuration(video.duration);
   }, []);
 
-  const seekToSec = useCallback((sec: number) => {
+  /** Jump to `sec`; `play` starts playback there, otherwise it keeps playing or paused. */
+  const seekTo = useCallback((sec: number, play?: boolean) => {
     const video = videoRef.current;
     if (!video) return;
-    const wasPlaying = !video.paused;
-    seekVideo(video, sec, wasPlaying);
+    seekVideo(video, sec, play ?? !video.paused);
     setPlaybackSec(sec);
     setActiveKey(activeKeyAtTime(merged, anchor, sec));
   }, [merged, anchor]);
 
-  const seekToTurn = useCallback((item: Extract<MergedItem, { _kind: "turn" }>) => {
-    const video = videoRef.current;
-    if (!video) return;
-    const index = merged.findIndex((m) => m._kind === "turn" && m.id === item.id);
-    const sec = index >= 0 ? itemStartSec(merged, index, anchor) : tsToOffsetSec(item.ts, anchor);
-    seekVideo(video, sec, true);
-    setPlaybackSec(sec);
-    setActiveKey(item.id);
-  }, [merged, anchor]);
+  usePlayerHandle({ seek: seekTo, time: () => videoRef.current?.currentTime ?? null });
 
   if (merged.length === 0) return <div className="empty">No transcript.</div>;
 
@@ -780,7 +675,7 @@ export default function TranscriptReplayPanel({
           durationSec={durationSec}
           videoDuration={videoDuration}
           playbackSec={playbackSec}
-          onSeek={seekToSec}
+          onSeek={seekTo}
         />
       </div>
       <div
@@ -789,23 +684,24 @@ export default function TranscriptReplayPanel({
         onScroll={() => { scrollLockUntil.current = Date.now() + 2000; }}
       >
         <div className="transcript replay-transcript">
-          {merged.map((item) => {
+          {merged.map((item, i) => {
             if (item._kind === "turn") {
               const key = itemKey(item);
               const isActive = activeKey === key;
+              const at = itemStartSec(merged, i, anchor);
               return (
                 <TranscriptTurn
                   key={key}
                   turn={item}
                   startMs={anchor}
+                  atSec={at}
                   reply={replyByTurn?.get(item.id)}
                   ref={(el) => { if (el) rowRefs.current.set(key, el); else rowRefs.current.delete(key); }}
-                  data-replay-key={key}
                   className={`turn-seekable${isActive ? " active" : ""}`}
-                  onClick={() => seekToTurn(item)}
+                  onClick={() => seekTo(at, true)}
                   role="button"
                   tabIndex={0}
-                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); seekToTurn(item); } }}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); seekTo(at, true); } }}
                 />
               );
             }

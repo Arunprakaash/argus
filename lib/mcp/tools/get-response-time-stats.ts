@@ -63,7 +63,7 @@ export default defineTool({
           median_sec: round(w.p50)!,
           max_sec: round(w.max)!,
           slow: w.slow,
-          url: sessionUrl(ws.ref, w.id, "response-time"),
+          url: sessionUrl(ws.ref, w.id, { tab: "response-time" }),
         })),
         ...(include_histogram ? { histogram: st.hist.map((h) => ({ bucket_sec: h.b, count: h.n })) } : {}),
       },

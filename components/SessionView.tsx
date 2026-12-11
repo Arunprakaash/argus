@@ -1,7 +1,8 @@
 "use client";
 
 import { LocalTime } from "@/components/timezone";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import { statusBadgeClass, severityClass, fmtDuration, titleCase } from "@/lib/format";
 import { useSetBreadcrumbTail } from "./breadcrumb-context";
 import NotesPanel, { type NoteViewer } from "./NotesPanel";
@@ -12,8 +13,11 @@ import ResponseTimePanel from "./ResponseTimePanel";
 import SessionTimeline from "./SessionTimeline";
 import SessionWhen from "./SessionWhen";
 import DownloadMenu from "./DownloadMenu";
-import TranscriptTurn, { CallTime } from "./TranscriptTurn";
-import { useAgentProfile, useTerms, useToolLabel } from "./agent-profile-context";
+import PlainTranscript from "./PlainTranscript";
+import { PlayerProvider, usePlayer } from "./player";
+import SaveTestCaseButton, { type SavedTestCase } from "./SaveTestCaseButton";
+import { MOMENT_PARAM, parseMoment } from "@/lib/moments";
+import { useAgentProfile, useTerms } from "./agent-profile-context";
 import { matchRepliesToTurns, type Reply } from "@/lib/response-time";
 import { fmtUsd, USAGE_TYPE_LABEL } from "@/lib/cost";
 import type { CostSummary } from "@/lib/pricing";
@@ -42,86 +46,6 @@ const USAGE_FIELDS: Record<string, { label: string; fmt: (v: unknown) => string 
 
 const TABS = ["Transcript", "Analysis", "Questions", "Usage", "Response time", "Timeline"] as const;
 type Tab = (typeof TABS)[number];
-
-const TOOL_COLOR = "var(--muted)";
-
-type MergedItem =
-  | { _kind: "turn"; id: string; role: string; text: string; ts: string; interrupted?: boolean }
-  | { _kind: "tool"; _idx: number; ts: string; name: string; args: any; output: any };
-
-function ToolCallRow({ item, startMs }: { item: Extract<MergedItem, { _kind: "tool" }>; startMs: number }) {
-  const [open, setOpen] = useState(false);
-  const toolLabel = useToolLabel();
-  const c = TOOL_COLOR;
-  return (
-    <div style={{ margin: "3px 0" }}>
-      <div
-        onClick={() => setOpen(o => !o)}
-        style={{
-          display: "flex", alignItems: "center", gap: 10,
-          padding: "8px 14px", cursor: "pointer",
-          background: `color-mix(in srgb, ${c} ${open ? 21 : 13}%, transparent)`,
-          fontSize: 12,
-        }}
-      >
-        <span style={{ color: c, fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", flexShrink: 0 }}>Tool call</span>
-        <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--text)" }}>{toolLabel(item.name)}</span>
-        <CallTime iso={item.ts} startMs={startMs} />
-        <span style={{ color: "var(--muted)", fontSize: 10 }}>{open ? "▲" : "▼"}</span>
-      </div>
-      {open && (
-        <div style={{ background: `color-mix(in srgb, ${c} 5%, transparent)`, borderTop: `1px solid color-mix(in srgb, ${c} 19%, transparent)`, padding: "10px 14px", display: "flex", flexDirection: "column", gap: 8 }}>
-          {item.args != null && (
-            <div>
-              <div style={{ fontSize: 10, textTransform: "uppercase", color: "var(--muted)", marginBottom: 3, letterSpacing: "0.06em" }}>Arguments</div>
-              <pre style={{ margin: 0, fontFamily: "var(--mono)", fontSize: 11, whiteSpace: "pre-wrap", wordBreak: "break-all", color: "var(--text)", background: "var(--bg)", padding: "8px", border: "1px solid var(--border)" }}>
-                {typeof item.args === "string" ? item.args : JSON.stringify(item.args, null, 2)}
-              </pre>
-            </div>
-          )}
-          {item.output != null && (
-            <div>
-              <div style={{ fontSize: 10, textTransform: "uppercase", color: "var(--muted)", marginBottom: 3, letterSpacing: "0.06em" }}>Output</div>
-              <pre style={{ margin: 0, fontFamily: "var(--mono)", fontSize: 11, whiteSpace: "pre-wrap", wordBreak: "break-all", color: "var(--text)", background: "var(--bg)", padding: "8px", border: "1px solid var(--border)" }}>
-                {typeof item.output === "string" ? item.output : JSON.stringify(item.output, null, 2)}
-              </pre>
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function TranscriptWithTools({ transcript, toolEvents, replyByTurn, startedAt }: { transcript: any[]; toolEvents: any[]; replyByTurn?: Map<string, Reply>; startedAt: string | null }) {
-  const toolItems: Extract<MergedItem, { _kind: "tool" }>[] = [];
-  let idx = 0;
-  for (const ev of toolEvents) {
-    const calls: any[] = ev.payload?.function_calls ?? [];
-    const outputs: any[] = ev.payload?.function_call_outputs ?? [];
-    calls.forEach((c: any, i: number) => {
-      toolItems.push({ _kind: "tool", _idx: idx++, ts: ev.ts, name: c.name ?? "", args: c.arguments ?? null, output: outputs[i] ?? null });
-    });
-  }
-  const merged: MergedItem[] = [
-    ...transcript.map((t: any) => ({ _kind: "turn" as const, ...t })),
-    ...toolItems,
-  ].sort((a, b) => new Date(a.ts).getTime() - new Date(b.ts).getTime());
-
-  if (merged.length === 0) return <div className="empty">No transcript.</div>;
-  const startMs = new Date(startedAt ?? merged[0].ts).getTime();
-
-  return (
-    <div className="transcript">
-      {merged.map((item) => {
-        if (item._kind === "turn") {
-          return <TranscriptTurn key={item.id} turn={item} startMs={startMs} reply={replyByTurn?.get(item.id)} />;
-        }
-        return <ToolCallRow key={`tool-${item._idx}`} item={item} startMs={startMs} />;
-      })}
-    </div>
-  );
-}
 
 function Tile({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -233,10 +157,13 @@ export default function SessionView({
   data,
   viewer,
   people,
+  testCase,
 }: {
   data: any;
   viewer: NoteViewer;
   people: Mentionable[];
+  /** This session's test case, if it has been saved as one. */
+  testCase: SavedTestCase | null;
 }) {
   const s = data.session;
   const coverage = data.analyses["coverage_recheck"]?.verdict;
@@ -263,6 +190,7 @@ export default function SessionView({
 
   useSetBreadcrumbTail(s.room_name);
   const [tab, setTab] = useState<Tab>("Transcript");
+  const showTranscript = useCallback(() => setTab("Transcript"), []);
   const interviewVideoUrl = data.interviewVideoUrl ?? null;
   const videoExpiresInSec = data.interviewVideoExpiresInSec ?? 600;
 
@@ -298,6 +226,8 @@ export default function SessionView({
     : coverage?.agreesWithAgent === false ? "red" : "gray";
 
   return (
+    <PlayerProvider onReveal={showTranscript}>
+    <MomentFromUrl />
     <div className="detail-shell">
       <div className="detail-frame">
         <div className="detail-primary">
@@ -311,7 +241,10 @@ export default function SessionView({
           </div>
           <SessionWhen startedAt={s.started_at} endedAt={s.ended_at} durationSec={s.duration_sec} />
         </div>
-        <DownloadMenu sessionId={s.id} />
+        <div className="detail-actions">
+          <SaveTestCaseButton sessionId={s.id} defaultName={s.candidate_name || `Unknown ${person}`} saved={testCase} />
+          <DownloadMenu sessionId={s.id} />
+        </div>
       </div>
 
       {/* Verdict strip */}
@@ -339,8 +272,9 @@ export default function SessionView({
               <div className="tabpanel">
 
         {/* ── Transcript ─────────────────────────────────────── */}
-        {tab === "Transcript" && (
-          interviewVideoUrl
+        {/* Stays mounted on other tabs so the replay keeps its place (and can be seeked from notes). */}
+        <div hidden={tab !== "Transcript"}>
+          {interviewVideoUrl
             ? (
               <TranscriptReplayPanel
                 sessionId={s.id}
@@ -354,8 +288,8 @@ export default function SessionView({
                 replyByTurn={replyByTurn}
               />
             )
-            : <TranscriptWithTools transcript={data.transcript} toolEvents={data.toolEvents ?? []} replyByTurn={replyByTurn} startedAt={s.started_at} />
-        )}
+            : <PlainTranscript transcript={data.transcript} toolEvents={data.toolEvents ?? []} replyByTurn={replyByTurn} startedAt={s.started_at} />}
+        </div>
 
 
         {/* ── Analysis ───────────────────────────────────────── */}
@@ -571,9 +505,19 @@ export default function SessionView({
             initial={data.threads ?? []}
             viewer={viewer}
             people={people}
+            canPin={!!interviewVideoUrl}
           />
         </aside>
       </div>
     </div>
+    </PlayerProvider>
   );
+}
+
+/** A ?t= link: open the transcript at that moment, once per link. */
+function MomentFromUrl() {
+  const at = parseMoment(useSearchParams().get(MOMENT_PARAM));
+  const { seek } = usePlayer();
+  useEffect(() => { if (at !== null) seek(at); }, [at, seek]);
+  return null;
 }

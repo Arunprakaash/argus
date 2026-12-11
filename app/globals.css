@@ -259,6 +259,11 @@ h1.page { font-size: 20px; font-weight: 650; margin: 0 0 4px; }
 .turn .turn-role { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--primary); }
 .turn.user .turn-role { color: var(--muted-2); }
 .turn-flag { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+/* Copy a link to this moment: shown on hover or focus. */
+.moment-link { display: inline-grid; place-items: center; width: 22px; height: 18px; margin-left: auto; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted-2); cursor: pointer; opacity: 0; }
+.turn:hover .moment-link, .moment-link:focus-visible { opacity: 1; }
+.moment-link:hover { color: var(--text); background: var(--panel-2); }
+.moment-link + .call-time { margin-left: 4px; }
 .call-time { margin-left: auto; font-size: 11px; color: var(--muted-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .turn .txt { margin-top: 3px; font-size: 14.5px; white-space: pre-wrap; }
 
@@ -614,6 +619,13 @@ audio { width: 100%; margin-top: 4px; }
 .nc-menu { top: 30px; right: 0; min-width: 140px; }
 .pop-item.danger { color: var(--danger-ink); }
 .nc-composer { position: relative; }
+.nc-field { position: relative; }
+/* A note's moment: jumps the replay there. Also the pinned chip in the composer. */
+.nc-at { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; padding: 0 6px; height: 20px; vertical-align: 1px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--primary); font: inherit; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.nc-at:hover { background: var(--panel); }
+.nc-at.pinned { margin-top: 6px; }
+.nc-pin { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.nc-pin:hover { color: var(--text); }
 .nc-input {
   display: block; width: 100%; min-height: 34px; padding: 7px 34px 7px 9px;
   border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text);
@@ -886,8 +898,19 @@ audio { width: 100%; margin-top: 4px; }
 .replay-transcript { max-width: none; margin: 0; }
 .turn.turn-seekable { cursor: pointer; transition: background .12s ease; }
 .turn.turn-seekable:hover { background: color-mix(in srgb, var(--panel) 55%, transparent); }
-.turn.turn-seekable.active { background: var(--panel); }
-.replay-tool.active { background: var(--panel); }
+/* The playing turn, or the turn a ?t= link points at. */
+.turn.active { background: var(--panel); }
+/* Tool calls between transcript turns. */
+.tool-row { margin: 3px 0; }
+.tool-row-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 14px; border: 0; background: color-mix(in srgb, var(--muted) 13%, transparent); color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.tool-row.open .tool-row-head { background: color-mix(in srgb, var(--muted) 21%, transparent); }
+.tool-row.active .tool-row-head { background: var(--panel-2); }
+.tool-row-kind { flex-shrink: 0; color: var(--muted); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+.tool-row-name { font-family: var(--mono); font-size: 12px; }
+.tool-row-caret { color: var(--muted); font-size: 10px; }
+.tool-row-body { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: color-mix(in srgb, var(--muted) 5%, transparent); border-top: 1px solid color-mix(in srgb, var(--muted) 19%, transparent); }
+.tool-row-k { margin-bottom: 3px; color: var(--muted); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; }
+.tool-row-v { margin: 0; padding: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font-family: var(--mono); font-size: 11px; white-space: pre-wrap; word-break: break-all; }
 
 /* ── Premium polish ───────────────────────────────────────── */
 body { letter-spacing: -0.006em; }
@@ -1710,3 +1733,28 @@ textarea.inp { resize: vertical; line-height: 1.45; }
   .ag-irow { grid-template-columns: 1fr 28px; }
   .ag-irow > textarea { grid-column: 1 / 2; }
 }
+
+/* ── Session header actions ─────────────────────────────── */
+.detail-actions { display: flex; align-items: center; gap: 8px; }
+
+/* ── Saved views (sidebar) ──────────────────────────────── */
+.side-views { padding: 2px 8px 8px; }
+.side-label { padding: 8px 10px 4px; color: var(--muted-2); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.side-views .nav { padding: 0; }
+.side-view { position: relative; }
+.side-view a { padding-right: 30px; }
+.side-view-name { overflow: hidden; text-overflow: ellipsis; }
+.side-view-x { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted-2); cursor: pointer; opacity: 0; }
+.side-view:hover .side-view-x, .side-view-x:focus-visible { opacity: 1; }
+.side-view-x:hover { color: var(--text); background: var(--panel); }
+.side-err { margin: 4px 10px 0; color: var(--danger-ink); font-size: 12px; }
+
+/* ── Test cases ─────────────────────────────────────────── */
+.tc-name { font-weight: 600; color: var(--text); }
+.tc-name:hover { text-decoration: underline; }
+.tc-expected { max-width: 420px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-section { margin-top: 24px; }
+.tc-h { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; font-size: 15px; font-weight: 650; letter-spacing: -0.015em; }
+.tc-meta { color: var(--muted); font-size: 12px; font-weight: 500; letter-spacing: 0; }
+.tc-expected-full { margin: 0; max-width: 760px; white-space: pre-wrap; }
+.tc-transcript { margin: 0; max-width: 760px; }

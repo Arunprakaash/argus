@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { CheckIcon, CopyIcon, PlugIcon } from "@/components/icons";
+import { useCopy } from "@/components/use-copy";
 import type { ClientGuide } from "@/lib/mcp/clients";
 import { ClaudeCodeLogo, ClaudeLogo, CursorLogo, VSCodeLogo } from "@/components/client-logos";
 
@@ -19,17 +20,9 @@ function Step({ text }: { text: string }) {
 }
 
 export function CopyButton({ value, label = "Copy" }: { value: string; label?: string }) {
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopy();
   return (
-    <button
-      type="button"
-      className="btn mcp-copy"
-      onClick={async () => {
-        await navigator.clipboard.writeText(value);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      }}
-    >
+    <button type="button" className="btn mcp-copy" onClick={() => copy(value)}>
       {copied ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
       {copied ? "Copied" : label}
     </button>

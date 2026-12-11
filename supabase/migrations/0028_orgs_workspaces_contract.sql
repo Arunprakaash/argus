@@ -1,9 +1,12 @@
--- Organizations and workspaces (contract step). Number it when it moves.
+-- 0028: organizations and workspaces, contract step.
 --
--- NOT a migration yet. Move it to supabase/migrations/ only after the code that
--- writes workspace_id everywhere (feat/orgs-workspaces) is live in production
--- and the analyze Edge Function has been redeployed. Until then, the previous
--- deploy still relies on everything this removes.
+-- Removes what the pre-workspace deploy relied on, now that ingest, the
+-- webhook, the stats/search functions and the analyze Edge Function all work
+-- per workspace. Also closes two holes that were waiting on this step:
+--   * upsert_setting was SECURITY DEFINER and callable with the public anon
+--     key, so anyone could rewrite deployment-wide settings;
+--   * the global unique(room_name) let one workspace's room block another
+--     workspace's ingest.
 
 -- Sessions must name their workspace explicitly (ingest, webhook, API keys).
 alter table public.sessions alter column workspace_id drop default;

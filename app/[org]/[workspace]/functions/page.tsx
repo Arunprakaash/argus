@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { ArrowRightIcon, BoltIcon, CheckIcon, FlagIcon, QueueIcon, ScaleIcon, StopIcon } from "@/components/icons";
 import { db } from "@/lib/db";
+import { allRows } from "@/lib/db-pages";
 import { fmtAgo } from "@/lib/format";
 import { startOfDayInTz } from "@/lib/tz";
 import { getRequestTimeZone } from "@/lib/tz-server";
@@ -27,24 +28,18 @@ type CheckStats = { kind: string; ok: number; failed: number; days: DayRuns[]; l
 
 /** Days shown in each check's status strip. */
 const HISTORY_DAYS = 90;
-const PAGE = 1000;
 
-/** Every run in the window (paged past the API's row cap), bucketed by local day. */
+/** Every run in the window, bucketed by local day. */
 async function dailyRuns(ws: WorkspaceId, tz: string, now: Date) {
   const since = startOfDayInTz(tz, new Date(now.getTime() - (HISTORY_DAYS - 1) * 86_400_000));
-  const rows: { kind: string; status: string; created_at: string }[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await db()
+  const rows = await allRows<{ kind: string; status: string; created_at: string }>("analyses history", (from, to) =>
+    db()
       .from("analyses")
       .select("kind, status, created_at")
       .eq("workspace_id", ws)
       .gte("created_at", since.toISOString())
       .order("id")
-      .range(from, from + PAGE - 1);
-    if (error) throw new Error(`analyses history: ${error.message}`);
-    rows.push(...(data ?? []));
-    if (!data || data.length < PAGE) break;
-  }
+      .range(from, to));
 
   const dayKey = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
   const dates = [...new Set(Array.from({ length: HISTORY_DAYS + 1 }, (_, i) => dayKey.format(new Date(now.getTime() - (HISTORY_DAYS - i) * 86_400_000))))].slice(-HISTORY_DAYS);
