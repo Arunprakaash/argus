@@ -8,10 +8,11 @@ import NotesPanel, { type NoteViewer } from "./NotesPanel";
 import type { Mentionable } from "@/lib/mentions";
 import TranscriptReplayPanel from "./TranscriptReplayPanel";
 import { preconnectVideoOrigin } from "@/lib/video-preconnect";
-import ResponseTimePanel, { ResponseChip } from "./ResponseTimePanel";
+import ResponseTimePanel from "./ResponseTimePanel";
 import SessionTimeline from "./SessionTimeline";
 import SessionWhen from "./SessionWhen";
 import DownloadMenu from "./DownloadMenu";
+import TranscriptTurn, { CallTime } from "./TranscriptTurn";
 import { useAgentProfile, useTerms, useToolLabel } from "./agent-profile-context";
 import { matchRepliesToTurns, type Reply } from "@/lib/response-time";
 import { fmtUsd, USAGE_TYPE_LABEL } from "@/lib/cost";
@@ -48,7 +49,7 @@ type MergedItem =
   | { _kind: "turn"; id: string; role: string; text: string; ts: string; interrupted?: boolean }
   | { _kind: "tool"; _idx: number; ts: string; name: string; args: any; output: any };
 
-function ToolCallRow({ item }: { item: Extract<MergedItem, { _kind: "tool" }> }) {
+function ToolCallRow({ item, startMs }: { item: Extract<MergedItem, { _kind: "tool" }>; startMs: number }) {
   const [open, setOpen] = useState(false);
   const toolLabel = useToolLabel();
   const c = TOOL_COLOR;
@@ -65,7 +66,7 @@ function ToolCallRow({ item }: { item: Extract<MergedItem, { _kind: "tool" }> })
       >
         <span style={{ color: c, fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", flexShrink: 0 }}>Tool call</span>
         <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--text)" }}>{toolLabel(item.name)}</span>
-        <span className="ts" style={{ marginLeft: "auto" }}><LocalTime iso={item.ts} /></span>
+        <CallTime iso={item.ts} startMs={startMs} />
         <span style={{ color: "var(--muted)", fontSize: 10 }}>{open ? "▲" : "▼"}</span>
       </div>
       {open && (
@@ -92,8 +93,7 @@ function ToolCallRow({ item }: { item: Extract<MergedItem, { _kind: "tool" }> })
   );
 }
 
-function TranscriptWithTools({ transcript, toolEvents, replyByTurn }: { transcript: any[]; toolEvents: any[]; replyByTurn?: Map<string, Reply> }) {
-  const { Person } = useTerms();
+function TranscriptWithTools({ transcript, toolEvents, replyByTurn, startedAt }: { transcript: any[]; toolEvents: any[]; replyByTurn?: Map<string, Reply>; startedAt: string | null }) {
   const toolItems: Extract<MergedItem, { _kind: "tool" }>[] = [];
   let idx = 0;
   for (const ev of toolEvents) {
@@ -109,29 +109,15 @@ function TranscriptWithTools({ transcript, toolEvents, replyByTurn }: { transcri
   ].sort((a, b) => new Date(a.ts).getTime() - new Date(b.ts).getTime());
 
   if (merged.length === 0) return <div className="empty">No transcript.</div>;
+  const startMs = new Date(startedAt ?? merged[0].ts).getTime();
 
   return (
     <div className="transcript">
       {merged.map((item) => {
         if (item._kind === "turn") {
-          return (
-            <div className={`turn ${item.role}${item.interrupted ? " interrupted" : ""}`} key={item.id}>
-              <div className="avatar">{(item.role === "assistant" ? "A" : "C")}</div>
-              <div className="turn-body">
-                <div className="turn-role">{item.role === "assistant" ? "Agent" : Person}</div>
-                <div className="txt">{item.text}</div>
-                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <div className="ts"><LocalTime iso={item.ts} /></div>
-                  {replyByTurn?.get(item.id) && <ResponseChip reply={replyByTurn.get(item.id)!} />}
-                  {item.interrupted && (
-                    <span style={{ fontSize: 10, color: "var(--muted)", letterSpacing: "0.04em", textTransform: "uppercase" }}>interrupted</span>
-                  )}
-                </div>
-              </div>
-            </div>
-          );
+          return <TranscriptTurn key={item.id} turn={item} startMs={startMs} reply={replyByTurn?.get(item.id)} />;
         }
-        return <ToolCallRow key={`tool-${item._idx}`} item={item} />;
+        return <ToolCallRow key={`tool-${item._idx}`} item={item} startMs={startMs} />;
       })}
     </div>
   );
@@ -368,7 +354,7 @@ export default function SessionView({
                 replyByTurn={replyByTurn}
               />
             )
-            : <TranscriptWithTools transcript={data.transcript} toolEvents={data.toolEvents ?? []} replyByTurn={replyByTurn} />
+            : <TranscriptWithTools transcript={data.transcript} toolEvents={data.toolEvents ?? []} replyByTurn={replyByTurn} startedAt={s.started_at} />
         )}
 
 

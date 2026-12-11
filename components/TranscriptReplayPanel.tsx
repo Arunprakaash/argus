@@ -1,11 +1,10 @@
 "use client";
 
-import { LocalTime } from "@/components/timezone";
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { fmtTimecode, titleCase } from "@/lib/format";
 import { flagTypeFor, toolLabel, type AgentProfile } from "@/lib/agent-profile";
 import { useAgentProfile, useToolLabel, useTerms } from "./agent-profile-context";
-import { ResponseChip } from "./ResponseTimePanel";
+import TranscriptTurn, { CallTime } from "./TranscriptTurn";
 import type { Reply } from "@/lib/response-time";
 
 type BBox = { x1: number; y1: number; x2: number; y2: number };
@@ -560,7 +559,7 @@ function FlagTimeline({
   );
 }
 
-function ToolCallRow({ item, active }: { item: Extract<MergedItem, { _kind: "tool" }>; active: boolean }) {
+function ToolCallRow({ item, active, startMs }: { item: Extract<MergedItem, { _kind: "tool" }>; active: boolean; startMs: number }) {
   const [open, setOpen] = useState(false);
   const label = useToolLabel();
   const c = TOOL_COLOR;
@@ -577,7 +576,7 @@ function ToolCallRow({ item, active }: { item: Extract<MergedItem, { _kind: "too
       >
         <span style={{ color: c, fontSize: 11, fontWeight: 700, letterSpacing: "0.05em", textTransform: "uppercase", flexShrink: 0 }}>Tool call</span>
         <span style={{ fontFamily: "var(--mono)", fontSize: 12, color: "var(--text)" }}>{label(item.name)}</span>
-        <span className="ts" style={{ marginLeft: "auto" }}><LocalTime iso={item.ts} /></span>
+        <CallTime iso={item.ts} startMs={startMs} />
         <span style={{ color: "var(--muted)", fontSize: 10 }}>{open ? "▲" : "▼"}</span>
       </div>
       {open && (
@@ -628,7 +627,7 @@ export default function TranscriptReplayPanel({
   const merged = useMemo(() => mergeTranscript(transcript, toolEvents), [transcript, toolEvents]);
   const anchor = useMemo(() => anchorMs(startedAt, merged), [startedAt, merged]);
   const profile = useAgentProfile();
-  const { Person, Conversation } = useTerms();
+  const { Conversation } = useTerms();
   const timelineMarkers = useMemo(() => buildTimelineMarkers(flags, merged, profile), [flags, merged, profile]);
 
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -795,29 +794,19 @@ export default function TranscriptReplayPanel({
               const key = itemKey(item);
               const isActive = activeKey === key;
               return (
-                <div
+                <TranscriptTurn
                   key={key}
+                  turn={item}
+                  startMs={anchor}
+                  reply={replyByTurn?.get(item.id)}
                   ref={(el) => { if (el) rowRefs.current.set(key, el); else rowRefs.current.delete(key); }}
                   data-replay-key={key}
-                  className={`turn turn-seekable ${item.role}${item.interrupted ? " interrupted" : ""}${isActive ? " active" : ""}`}
+                  className={`turn-seekable${isActive ? " active" : ""}`}
                   onClick={() => seekToTurn(item)}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); seekToTurn(item); } }}
-                >
-                  <div className="avatar">{(item.role === "assistant" ? "A" : "C")}</div>
-                  <div className="turn-body">
-                    <div className="turn-role">{item.role === "assistant" ? "Agent" : Person}</div>
-                    <div className="txt">{item.text}</div>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <div className="ts"><LocalTime iso={item.ts} /></div>
-                      {replyByTurn?.get(item.id) && <ResponseChip reply={replyByTurn.get(item.id)!} />}
-                      {item.interrupted && (
-                        <span style={{ fontSize: 10, color: "var(--muted)", letterSpacing: "0.04em", textTransform: "uppercase" }}>interrupted</span>
-                      )}
-                    </div>
-                  </div>
-                </div>
+                />
               );
             }
             return (
@@ -829,7 +818,7 @@ export default function TranscriptReplayPanel({
                   else rowRefs.current.delete(k);
                 }}
               >
-                <ToolCallRow item={item} active={activeKey === itemKey(item)} />
+                <ToolCallRow item={item} active={activeKey === itemKey(item)} startMs={anchor} />
               </div>
             );
           })}
