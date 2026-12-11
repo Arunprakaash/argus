@@ -379,7 +379,7 @@ function ReplayControls({
           onClick={onAddNote}
           title={`Add a note at ${fmtTimecode(playbackSec)} (${NOTE_SHORTCUT.toUpperCase()})`}
         >
-          <ChatIcon size={13} />Note at <span className="mono">{fmtTimecode(playbackSec)}</span>
+          <ChatIcon size={13} />Note at <span className="replay-add-note-time">{fmtTimecode(playbackSec)}</span>
           <kbd>{NOTE_SHORTCUT.toUpperCase()}</kbd>
         </button>
       )}

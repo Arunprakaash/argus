@@ -619,33 +619,37 @@ audio { width: 100%; margin-top: 4px; }
 .nc-menu { top: 30px; right: 0; min-width: 140px; }
 .pop-item.danger { color: var(--danger-ink); }
 .nc-composer { position: relative; }
-.nc-field { position: relative; }
 /* A note's moment: jumps the replay there. Also the pinned chip in the composer. */
-.nc-at { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; padding: 0 6px; height: 20px; vertical-align: 1px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--primary); font: inherit; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
-.nc-at:hover { background: var(--panel); }
 /* A new note's moment, under the box: the time it's about (× makes it about the whole call). */
-.nc-moment { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
-.nc-at.pinned { margin: 0; padding-right: 2px; cursor: default; }
-.nc-at-x { display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; opacity: .7; cursor: pointer; }
-.nc-at-x:hover { opacity: 1; background: var(--panel-2); }
-.nc-time-add { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
-.nc-time-add:hover { color: var(--text); }
 /* Transcript words a note is about. */
 .nc-quote { margin: 6px 0 0; padding: 1px 0 1px 8px; border-left: 2px solid var(--border-strong); color: var(--muted); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
-.nc-draft-quote { display: flex; align-items: flex-start; gap: 4px; margin-bottom: 8px; }
+.nc-draft-quote { display: flex; align-items: flex-start; gap: 4px; padding: 8px 6px 0 10px; }
 .nc-draft-quote .nc-quote { flex: 1; margin: 0; }
 .nc-draft-quote .nc-icon { width: 20px; height: 20px; flex: none; }
 .nc-section { margin: 0; padding: 12px 16px 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted-2); }
+/* One box: the text, then a foot with the note's time and the send button (as in the prototype). */
+.nc-box { border: 1px solid var(--border-strong); border-radius: 7px; background: var(--surface); }
+.nc-box:focus-within { border-color: var(--focus); }
 .nc-input {
-  display: block; width: 100%; min-height: 34px; padding: 7px 34px 7px 9px;
-  border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text);
-  font: inherit; font-size: 13px; line-height: 1.4; resize: none; overflow-y: auto; outline: none;
+  display: block; width: 100%; min-height: 36px; padding: 9px 10px 2px;
+  border: 0; background: transparent; color: var(--text);
+  font: inherit; font-size: 13px; line-height: 1.45; resize: none; overflow-y: auto; outline: none;
 }
-.nc-input:focus, .nc-input:focus-visible { outline: none; border-color: var(--focus); }
 .nc-input::placeholder { color: var(--muted-2); }
-.nc-send { position: absolute; right: 5px; bottom: 5px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 5px; background: var(--primary); color: var(--on-primary); cursor: pointer; }
+.nc-foot { display: flex; align-items: center; gap: 6px; padding: 4px 5px 5px 8px; }
+.nc-send { display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: var(--primary); color: var(--on-primary); cursor: pointer; }
 .nc-send:hover:not(:disabled) { background: var(--primary-hover); }
-.nc-send:disabled { opacity: .5; }
+.nc-send:disabled { opacity: .45; cursor: default; }
+/* A note's time: in the composer, and on a note (jumps the replay there). */
+.nc-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; border: 0; border-radius: 11px; background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); font: inherit; font-size: 12px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+button.nc-chip { cursor: pointer; }
+button.nc-chip:hover { background: color-mix(in srgb, var(--primary) 16%, transparent); }
+.nc-chip:has(.nc-chip-x) { padding-right: 4px; }
+.nc-chip.off { background: none; border: 1px dashed var(--border-strong); color: var(--muted); font-weight: 600; }
+.nc-chip.off:hover { color: var(--text); border-color: var(--muted-2); background: none; }
+.nc-chip-x { display: grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; opacity: .7; cursor: pointer; }
+.nc-chip-x:hover { opacity: 1; background: color-mix(in srgb, var(--primary) 15%, transparent); }
+.nc-body > .nc-chip { margin-right: 6px; vertical-align: 1px; }
 
 /* Transcript + video replay split */
 .detail-content:has(.replay-split) {
@@ -961,15 +965,17 @@ audio { width: 100%; margin-top: 4px; }
 .turn.active { background: var(--panel); }
 /* The line a pointed-at note is about. */
 .turn.lit { box-shadow: inset 3px 0 0 var(--primary); }
-.turn-notes { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border: 0; border-radius: 9px; background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
-.turn-notes:hover { background: color-mix(in srgb, var(--primary) 18%, transparent); }
+/* Same colour as the note pins on the timeline. */
+.turn-notes { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border: 0; border-radius: 9px; background: var(--primary); color: var(--on-primary); font: inherit; font-size: 11px; font-weight: 700; line-height: 1; cursor: pointer; }
+.turn-notes:hover { background: var(--primary-hover); }
 /* Selected transcript words: start a note on them, or copy a link to their moment. */
 .sel-bar { position: fixed; z-index: 60; display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--text); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); transform: translate(-50%, -100%); }
 .sel-bar button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--bg); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .sel-bar button:hover { background: color-mix(in srgb, var(--bg) 14%, transparent); }
-.replay-add-note { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.replay-add-note { display: inline-flex; align-items: center; gap: 6px; line-height: 1; flex-shrink: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .replay-add-note:hover { border-color: var(--primary); color: var(--primary); }
-.replay-add-note kbd { font: inherit; font-size: 10.5px; color: var(--muted-2); border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; }
+.replay-add-note-time { margin-left: -2px; font-variant-numeric: tabular-nums; }
+.replay-add-note kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid var(--border); border-radius: 3px; font: inherit; font-size: 10.5px; line-height: 1; color: var(--muted-2); }
 /* Tool calls between transcript turns. */
 .tool-row { margin: 3px 0; }
 .tool-row-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 14px; border: 0; background: color-mix(in srgb, var(--muted) 13%, transparent); color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }

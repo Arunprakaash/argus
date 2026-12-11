@@ -346,8 +346,8 @@ function NoteView({ note: n, atSec = null, quote = null, icons }: {
       {quote && <blockquote className="nc-quote">{quote}</blockquote>}
       <div className="nc-body">
         {atSec !== null && (
-          <button type="button" className="nc-at" title="Play from here" onClick={(e) => { e.stopPropagation(); seek(atSec); }}>
-            <ClockIcon size={12} />{fmtTimecode(atSec)}
+          <button type="button" className="nc-chip" title="Play from here" onClick={(e) => { e.stopPropagation(); seek(atSec); }}>
+            <ClockIcon size={11} />{fmtTimecode(atSec)}
           </button>
         )}
         {mentionParts(n.body).map((part, i) => typeof part === "string" ? part : (
@@ -465,44 +465,69 @@ function Composer({ placeholder, timed = false, onSubmit }: {
 
   return (
     <form className="nc-composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-      {timed && quote && (
-        <div className="nc-draft-quote">
-          <blockquote className="nc-quote">{quote}</blockquote>
-          <button type="button" className="nc-icon" title="Remove quote" aria-label="Remove quote" onClick={() => setQuote(null)}>
-            <XIcon size={12} />
-          </button>
-        </div>
-      )}
-      <div className="nc-field">
-        <textarea
-          ref={area}
-          className="nc-input"
-          rows={1}
-          placeholder={placeholder}
-          aria-label={placeholder}
-          value={note}
-          onChange={(e) => { onWrite(e.target.value); track(e.target); }}
-          onSelect={(e) => track(e.currentTarget)}
-          onBlur={() => setQuery(null)}
-          onKeyDown={(e) => {
-            if (listOpen) {
-              if (e.key === "ArrowDown") { e.preventDefault(); setActive((i) => (i + 1) % matches.length); return; }
-              if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => (i - 1 + matches.length) % matches.length); return; }
-              if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(matches[active]); return; }
-              if (e.key === "Escape") { e.preventDefault(); setQuery(null); return; }
-            }
-            // Enter sends; Shift+Enter is a new line. Not while an IME is composing text.
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
-            if (e.key === "Escape") { e.preventDefault(); clear(); e.currentTarget.blur(); }
-          }}
-          aria-autocomplete="list"
-          aria-expanded={listOpen}
-        />
-        {note.trim() && (
-          <button type="submit" className="nc-send" disabled={saving} title="Send (Enter)" aria-label="Send">
+      <div className="nc-box">
+        {timed && quote && (
+          <div className="nc-draft-quote">
+            <blockquote className="nc-quote">{quote}</blockquote>
+            <button type="button" className="nc-icon" title="Remove quote" aria-label="Remove quote" onClick={() => setQuote(null)}>
+              <XIcon size={12} />
+            </button>
+          </div>
+        )}
+          <textarea
+            ref={area}
+            className="nc-input"
+            rows={1}
+            placeholder={placeholder}
+            aria-label={placeholder}
+            value={note}
+            onChange={(e) => { onWrite(e.target.value); track(e.target); }}
+            onSelect={(e) => track(e.currentTarget)}
+            onBlur={() => setQuery(null)}
+            onKeyDown={(e) => {
+              if (listOpen) {
+                if (e.key === "ArrowDown") { e.preventDefault(); setActive((i) => (i + 1) % matches.length); return; }
+                if (e.key === "ArrowUp") { e.preventDefault(); setActive((i) => (i - 1 + matches.length) % matches.length); return; }
+                if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); pick(matches[active]); return; }
+                if (e.key === "Escape") { e.preventDefault(); setQuery(null); return; }
+              }
+              // Enter sends; Shift+Enter is a new line. Not while an IME is composing text.
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); }
+              if (e.key === "Escape") { e.preventDefault(); clear(); e.currentTarget.blur(); }
+            }}
+            aria-autocomplete="list"
+            aria-expanded={listOpen}
+          />
+        <div className="nc-foot">
+          {timed && offered !== null && (moment !== null ? (
+            <span className="nc-chip" title="This note is about this moment of the call">
+              {fmtTimecode(moment)}
+              <button
+                type="button"
+                className="nc-chip-x"
+                title="Make it about the whole call"
+                aria-label={`Remove the time ${fmtTimecode(moment)}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setNoTime(true)}
+              >
+                <XIcon size={10} />
+              </button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="nc-chip off"
+              title={`Add the replay time (${fmtTimecode(offered)})`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => setNoTime(false)}
+            >
+              + Add time
+            </button>
+          ))}
+          <button type="submit" className="nc-send" disabled={!note.trim() || saving} title="Send (Enter)" aria-label="Send">
             <ArrowUpIcon size={14} strokeWidth={2.4} />
           </button>
-        )}
+        </div>
       </div>
       {listOpen && (
         <div className="pop mention-list" role="listbox" aria-label="Mention someone" style={pos}>
@@ -520,29 +545,6 @@ function Composer({ placeholder, timed = false, onSubmit }: {
               <span className="mention-email">{p.email}</span>
             </div>
           ))}
-        </div>
-      )}
-      {timed && offered !== null && (
-        <div className="nc-moment">
-          {moment !== null ? (
-            <span className="nc-at pinned" title="This note is about this moment of the call">
-              <ClockIcon size={12} />{fmtTimecode(moment)}
-              <button
-                type="button"
-                className="nc-at-x"
-                title="Make it about the whole call"
-                aria-label={`Remove the time ${fmtTimecode(moment)}`}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => setNoTime(true)}
-              >
-                <XIcon size={10} />
-              </button>
-            </span>
-          ) : (
-            <button type="button" className="nc-time-add" onMouseDown={(e) => e.preventDefault()} onClick={() => setNoTime(false)}>
-              <ClockIcon size={12} />Add time {fmtTimecode(offered)}
-            </button>
-          )}
         </div>
       )}
     </form>
