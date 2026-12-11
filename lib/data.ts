@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { allRows } from "./db-pages";
 import { buildActivity } from "./response-time";
 import { env } from "./env";
 import { priceUsage, usageFromLiveKit, type CostSummary } from "./pricing";
@@ -10,6 +11,7 @@ import { signInterviewRecording } from "./interview-recording";
 import type { WorkspaceId } from "./tenancy";
 import { peopleById } from "./people-db";
 import { displayName } from "./people";
+import type { TurnRow } from "./transcript-timeline";
 import { NOTE_COLUMNS, notePeopleIds, toThreads, type NoteRow, type NoteThread } from "./notes";
 
 // Server-side data access for the dashboard (service-role; RLS-bypassing).
@@ -199,33 +201,37 @@ export async function getSessionCost(ws: WorkspaceId, metrics: { model_usage?: u
   return priceUsage(usage.map(usageFromLiveKit), await costPlan(ws));
 }
 
+type EventRow = { id: string; source: string; type: string; ts: string; payload: any };
+type SessionFlagRow = { id: string; type: string; ts: string; data: unknown } & Record<string, unknown>;
+
+/** All of one session's rows in a time-ordered child table, paged past the row cap. */
+export function sessionRows<T>(
+  ws: WorkspaceId,
+  sessionId: string,
+  table: "transcript_turns" | "flags" | "events",
+  columns: string,
+  opts: { excludeType?: string } = {},
+): Promise<T[]> {
+  return allRows<T>(table, (from, to) => {
+    let q = db().from(table).select(columns).eq("session_id", sessionId).eq("workspace_id", ws);
+    if (opts.excludeType) q = q.neq("type", opts.excludeType);
+    return q.order("ts").order("id").range(from, to).overrideTypes<T[], { merge: false }>();
+  });
+}
+
 export async function getSessionDetail(ws: WorkspaceId, id: string, opts: { media?: boolean } = {}) {
   const { media = true } = opts;
   const supabase = db();
   // All reads are keyed by id, so issue them together instead of session-first.
-  const [sessionRes, turns, flags, analyses, recordings, events, toolEvents, annotations] = await Promise.all([
+  const [sessionRes, turns, flags, analyses, recordings, events, annotations] = await Promise.all([
     supabase.from("sessions").select("*").eq("id", id).eq("workspace_id", ws).maybeSingle(),
-    supabase.from("transcript_turns").select("id, session_id, role, text, ts, interrupted").eq("session_id", id).eq("workspace_id", ws).order("ts"),
-    supabase.from("flags").select("*").eq("session_id", id).eq("workspace_id", ws).order("ts"),
+    sessionRows<TurnRow & { session_id: string; interrupted: boolean }>(ws, id, "transcript_turns", "id, session_id, role, text, ts, interrupted"),
+    sessionRows<SessionFlagRow>(ws, id, "flags", "*"),
     supabase.from("analyses").select("*").eq("session_id", id).eq("workspace_id", ws),
     supabase.from("recordings").select("*").eq("session_id", id).eq("workspace_id", ws),
     // Everything except interim STT transcripts (the bulk of rows; the
     // transcript_turns table already has the final text).
-    supabase
-      .from("events")
-      .select("id, source, type, ts, payload")
-      .eq("session_id", id)
-      .eq("workspace_id", ws)
-      .neq("type", "user_input_transcribed")
-      .order("ts", { ascending: true })
-      .limit(5000),
-    supabase
-      .from("events")
-      .select("id, ts, payload")
-      .eq("session_id", id)
-      .eq("workspace_id", ws)
-      .eq("type", "function_tools_executed")
-      .order("ts", { ascending: true }),
+    sessionRows<EventRow>(ws, id, "events", "id, source, type, ts, payload", { excludeType: "user_input_transcribed" }),
     supabase.from("annotations").select(NOTE_COLUMNS).eq("session_id", id).eq("workspace_id", ws),
   ]);
 
@@ -254,8 +260,8 @@ export async function getSessionDetail(ws: WorkspaceId, id: string, opts: { medi
 
   return {
     session,
-    transcript: turns.data ?? [],
-    flags: flags.data ?? [],
+    transcript: turns,
+    flags,
     analyses: byKind,
     recordings: recordings.data ?? [],
     recordingUrl,
@@ -263,14 +269,14 @@ export async function getSessionDetail(ws: WorkspaceId, id: string, opts: { medi
     interviewVideoExpiresInSec,
     // Visual timeline + response times, computed here so the client gets a
     // few KB instead of every raw payload.
-    activity: buildActivity(events.data ?? [], {
+    activity: buildActivity(events, {
       startedAt: session.started_at,
       endedAt: session.ended_at,
-      flags: (flags.data ?? []) as { type: string; ts: string }[],
+      flags,
       toolLabel: (name) => toolLabel(profile, name),
     }),
-    timeline: (events.data ?? []).map((e: any) => ({ id: e.id, source: e.source, type: e.type, ts: e.ts, summary: eventSummary(e) })),
-    toolEvents: toolEvents.data ?? [],
+    timeline: events.map((e) => ({ id: e.id, source: e.source, type: e.type, ts: e.ts, summary: eventSummary(e) })),
+    toolEvents: events.filter((e) => e.type === "function_tools_executed").map(({ id, ts, payload }) => ({ id, ts, payload })),
     threads: await loadThreads((annotations.data ?? []) as NoteRow[]),
     cost,
     /** How to read this workspace's agent (tool labels, judge, coverage). */

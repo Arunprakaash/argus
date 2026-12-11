@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { EventEnvelope } from "./schema";
 import { completionSucceeded, flagTypeFor, isCompletionCall, type AgentProfile } from "./agent-profile";
@@ -48,6 +49,14 @@ function extractText(content: unknown): string {
       .trim();
   }
   return "";
+}
+
+// A retried batch must not duplicate rows. Events carry no id of their own, so each
+// row stores a hash of the event's content; (session_id, dedupe_key) is unique.
+const DEDUPE_CONFLICT = "session_id,dedupe_key";
+
+function eventKey(e: EventEnvelope): string {
+  return createHash("sha256").update(JSON.stringify([e.source, e.type, e.ts, e.data])).digest("hex").slice(0, 32);
 }
 
 type SessionRow = { id: string; status: string; completionReason: string | null };
@@ -111,13 +120,14 @@ export async function processBatch(
     .map((e) => ({
       session_id: sessionId,
       workspace_id: ws,
+      dedupe_key: eventKey(e),
       source: e.source,
       type: e.type,
       ts: e.ts,
       payload: e.data,
     }));
   if (eventRows.length) {
-    const { error } = await db.from("events").insert(eventRows);
+    const { error } = await db.from("events").upsert(eventRows, { onConflict: DEDUPE_CONFLICT, ignoreDuplicates: true });
     if (error) throw new Error(`insert events: ${error.message}`);
   }
 
@@ -138,6 +148,7 @@ export async function processBatch(
         flags.push({
           session_id: sessionId,
           workspace_id: ws,
+          dedupe_key: eventKey(e),
           type: flagType,
           ts: e.ts,
           data: e.data,
@@ -180,6 +191,7 @@ export async function processBatch(
           flags.push({
             session_id: sessionId,
             workspace_id: ws,
+            dedupe_key: `${eventKey(e)}:${i}`,
             type: flagType,
             ts: e.ts,
             data: { arguments: call.arguments ?? null, output: outputs[i] ?? null },
@@ -209,7 +221,7 @@ export async function processBatch(
     if (error) throw new Error(`upsert turns: ${error.message}`);
   }
   if (flags.length) {
-    const { error } = await db.from("flags").insert(flags);
+    const { error } = await db.from("flags").upsert(flags, { onConflict: DEDUPE_CONFLICT, ignoreDuplicates: true });
     if (error) throw new Error(`insert flags: ${error.message}`);
   }
 
@@ -219,7 +231,9 @@ export async function processBatch(
   if (completeSucceeded) {
     sessionPatch.status = "completed";
     sessionPatch.completion_reason = profile?.completion?.tool;
-  } else if (closeReason !== undefined) {
+  } else if (closeReason !== undefined && session.status !== "completed") {
+    // A completed session keeps its completion reason; the close that follows a
+    // clean finish usually says user_initiated or job_shutdown.
     sessionPatch.completion_reason = String(closeReason);
   }
   if (endedAt) sessionPatch.ended_at = endedAt;
