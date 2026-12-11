@@ -12,33 +12,28 @@
 
 ## Running migrations
 
-Uses a custom Node.js runner (not `supabase db push`) because the CLI requires Docker locally.
+`scripts/apply-migrations.mjs` applies the files in `supabase/migrations` that the
+database hasn't had yet. It records each one in `supabase_migrations.schema_migrations`
+(the table the Supabase CLI uses), and runs each file in its own transaction together
+with that record, so a failed migration leaves nothing behind and is tried again next time.
 
 ```bash
-DATABASE_URL="postgresql://postgres.nvtthdxgguceecoojjhh:<DB_PASSWORD>@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres" \
-  node scripts/apply-migrations.mjs
+export SUPABASE_ACCESS_TOKEN=sbp_...          # or DATABASE_URL=postgresql://...
+node scripts/apply-migrations.mjs             # list applied and pending (read-only)
+node scripts/apply-migrations.mjs --apply     # apply the pending files in order
 ```
 
-- The script skips files that still contain `<PROJECT_REF>` or `<SERVICE_ROLE_KEY>` placeholders.
-- Migrations are **not idempotent** if they contain `cron.schedule()` or `pgmq.create()` calls — apply new ones individually (see below).
+With a token it uses the Management API, for the project in `SUPABASE_PROJECT_REF`
+or the `SUPABASE_URL` in `.env.local`.
 
-### Applying a single migration manually
-
-```bash
-node --input-type=module <<'EOF'
-import pg from 'pg';
-import { readFileSync } from 'node:fs';
-const client = new pg.Client({
-  connectionString: 'postgresql://postgres.nvtthdxgguceecoojjhh:<DB_PASSWORD>@aws-1-ap-northeast-2.pooler.supabase.com:5432/postgres',
-  ssl: { rejectUnauthorized: false }
-});
-const sql = readFileSync('supabase/migrations/00XX_name.sql', 'utf8');
-await client.connect();
-await client.query(sql);
-console.log('done');
-await client.end();
-EOF
-```
+- Prod has every migration up to 0034 recorded (they were applied by hand before the
+  runner tracked them).
+- A migration you run by hand (for example `CREATE INDEX CONCURRENTLY`, which can't run
+  inside a transaction) is recorded with `--mark <version>`; it marks every pending file
+  up to that version as applied without running it.
+- If a migration needs data that code reads, apply it before merging the code.
+- Older files with `<PROJECT_REF>` / `<SERVICE_ROLE_KEY>` placeholders stop the runner on a
+  new database: fill them in, run them by hand, then `--mark` them.
 
 ---
 
