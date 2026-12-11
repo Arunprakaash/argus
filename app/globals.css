@@ -897,8 +897,6 @@ audio { width: 100%; margin-top: 4px; }
   max-width: 100%;
 }
 .replay-transcript .turn.turn-seekable:hover .turn-body,
-/* The replay body is padded for its highlight; drop the avatar by the same amount. */
-.replay-transcript .turn .avatar { margin-top: 8px; }
 .replay-transcript .turn.active .turn-body {
   background: var(--panel);
 }
@@ -927,8 +925,7 @@ h1.page { font-size: 21px; font-weight: 600; letter-spacing: -0.02em; }
 .turn { gap: 12px; padding: 14px 0; align-items: flex-start; }
 .turn .avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; color: var(--muted); flex-shrink: 0; }
 .turn .turn-body { flex: 1; min-width: 0; }
-/* The name line is as tall as the avatar, so the two sit on one centre line. */
-.turn .turn-role { font-weight: 600; font-size: 13px; line-height: 28px; }
+.turn .turn-role { font-weight: 600; font-size: 13px; margin-bottom: 2px; }
 .turn.user .turn-role { color: var(--muted); }
 
 /* focus + scrollbars */
