@@ -359,7 +359,6 @@ audio { width: 100%; margin-top: 4px; }
 .finding-card .ev { font-size: 13px; color: var(--muted); line-height: 1.55; }
 
 /* Questions tab */
-.q-panel { max-width: 680px; margin: 0 auto; }
 .q-summary {
   padding: 14px 16px; margin-bottom: 16px;
   border: 1px solid var(--border); background: var(--panel);
