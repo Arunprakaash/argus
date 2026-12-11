@@ -11,6 +11,7 @@ import { preconnectVideoOrigin } from "@/lib/video-preconnect";
 import ResponseTimePanel, { ResponseChip } from "./ResponseTimePanel";
 import SessionTimeline from "./SessionTimeline";
 import SessionWhen from "./SessionWhen";
+import DownloadMenu from "./DownloadMenu";
 import { useAgentProfile, useTerms, useToolLabel } from "./agent-profile-context";
 import { matchRepliesToTurns, type Reply } from "@/lib/response-time";
 import { fmtUsd, USAGE_TYPE_LABEL } from "@/lib/cost";
@@ -324,17 +325,7 @@ export default function SessionView({
           </div>
           <SessionWhen startedAt={s.started_at} endedAt={s.ended_at} durationSec={s.duration_sec} />
         </div>
-        <a
-          href={`/api/sessions/${s.id}/export`}
-          download
-          className="btn"
-          style={{ fontSize: 12, display: "flex", alignItems: "center", gap: 5 }}
-        >
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-          Export Excel
-        </a>
+        <DownloadMenu sessionId={s.id} />
       </div>
 
       {/* Verdict strip */}

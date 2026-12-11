@@ -1495,6 +1495,13 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--focus
 .me-t b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .me-t small { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pop-side { position: fixed; width: 240px; }
+/* Session Download menu */
+.dl { position: relative; flex-shrink: 0; }
+.dl-btn { font-size: 12px; display: flex; align-items: center; gap: 5px; }
+.pop.dl-pop { right: 0; top: calc(100% + 4px); width: 280px; max-width: calc(100vw - 32px); }
+.dl-item { justify-content: space-between; text-decoration: none; }
+.dl-item small { display: block; font-size: 11.5px; color: var(--muted); margin-top: 1px; }
+.dl-ext { font-family: var(--mono); font-size: 11px; color: var(--muted-2); }
 .pop-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; font-size: 13px; color: var(--muted); }
 .seg { display: inline-flex; align-self: flex-start; border: 1px solid var(--border-strong); }
 .seg button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 24px; border: 0; background: none; color: var(--muted-2); cursor: pointer; }
