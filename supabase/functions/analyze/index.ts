@@ -1,9 +1,12 @@
 // Supabase Edge Function (Deno) — analysis worker.
-// Invoked on a schedule (pg_cron → net.http_post). Drains the `analysis_jobs`
-// pgmq queue and runs LLM analyses against stored session data.
+// Invoked by enqueue_analysis and a pg_cron safety net (net.http_post with the
+// CRON_SECRET bearer, see _shared/cron-auth.ts). Drains the `analysis_jobs`
+// pgmq queue and runs LLM analyses against stored session data. A job that keeps
+// failing is archived after MAX_ATTEMPTS reads instead of retrying forever.
 //
 // Secrets (set via the Management API, see DEPLOY.md):
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY (auto-provided)
+//   CRON_SECRET      the bearer callers must send
 //   LLM_API_KEY      chat-completions key (falls back to OPENAI_API_KEY)
 //   LLM_BASE_URL     OpenAI-compatible endpoint, e.g. https://api.groq.com/openai/v1
 //                    (unset = OpenAI)
@@ -24,6 +27,9 @@ import {
   type AgentProfile,
 } from "../_shared/agent-profile.ts";
 import { alertSlack, alertSubject, alertText, alertWebhook, type Alert } from "../_shared/alert.ts";
+import { isCronRequest, unauthorized } from "../_shared/cron-auth.ts";
+import { allRows } from "../_shared/db-pages.ts";
+import { postJsonOutbound } from "../_shared/outbound.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -35,6 +41,8 @@ const MODEL_HARD = Deno.env.get("ANALYSIS_MODEL_HARD") ?? "gpt-4o";
 
 const BATCH = Number(Deno.env.get("ANALYSIS_BATCH") ?? 3); // jobs per invocation
 const VT = 300; // visibility timeout seconds (> worst-case processing incl. 429 backoff)
+// Reads of one job before it is archived as failed (each read is one attempt).
+const MAX_ATTEMPTS = 5;
 
 // Issue detection sends the full transcript in one request. Groq's free tier caps
 // each model at 8k tokens/minute, so very long transcripts (~1% of sessions) are
@@ -152,32 +160,32 @@ async function runIssueDetection(profile: AgentProfile, fixedQuestions: string[]
 
 // ── per-job processing ────────────────────────────────────────────────────────────
 // `silent` jobs (backfills/re-runs of old sessions) skip Slack/email/webhook alerts.
-async function processJob(sessionId: string, silent = false) {
-  const { data: session } = await supabase
+// A failed LLM step throws after its error is recorded, so the job is retried;
+// on the last attempt the errors stand and the session is alerted on anyway.
+async function processJob(sessionId: string, opts: { silent: boolean; lastAttempt: boolean }) {
+  // A failed read throws, so the job is retried instead of analysing partial data.
+  const { data: session, error: sessionError } = await supabase
     .from("sessions")
     .select("id, workspace_id, status, completion_reason, fixed_questions, started_at, ended_at")
     .eq("id", sessionId)
-    .single();
-  if (!session) return;
+    .maybeSingle();
+  if (sessionError) throw new Error(`session: ${sessionError.message}`);
+  if (!session) return; // deleted since it was queued
   const ws = session.workspace_id as string;
 
-  const { data: turns } = await supabase
-    .from("transcript_turns")
-    .select("role, text, ts")
-    .eq("session_id", sessionId)
-    .order("ts");
-  const { data: events } = await supabase
-    .from("events")
-    .select("type, payload")
-    .eq("session_id", sessionId)
-    .eq("type", "function_tools_executed");
-
+  const [turnList, evs] = await Promise.all([
+    allRows<Turn>("transcript_turns", (from, to) =>
+      supabase.from("transcript_turns").select("role, text, ts").eq("session_id", sessionId)
+        .order("ts").order("id").range(from, to)),
+    allRows<{ type: string; payload: any }>("events", (from, to) =>
+      supabase.from("events").select("type, payload").eq("session_id", sessionId)
+        .eq("type", "function_tools_executed").order("ts").order("id").range(from, to)),
+  ]);
   const fixedQuestions: string[] = (session.fixed_questions ?? []) as string[];
-  const turnList = (turns ?? []) as Turn[];
-  const evs = (events ?? []) as Array<{ type: string; payload: any }>;
   const profile = resolveAgentProfile(await getSetting(ws, AGENT_PROFILE_KEY));
 
-  const writes: Array<Promise<unknown>> = [];
+  const writes: Array<PromiseLike<{ error: { message: string } | null }>> = [];
+  const failed: string[] = [];
 
   // 1) coverage re-check + judge-correctness (when the profile checks coverage)
   if (profile.coverage) {
@@ -186,6 +194,7 @@ async function processJob(sessionId: string, silent = false) {
       writes.push(upsertAnalysis(sessionId, "coverage_recheck", verdict, MODEL));
     } catch (err) {
       writes.push(upsertAnalysisError(sessionId, "coverage_recheck", err));
+      failed.push("coverage_recheck");
     }
   }
 
@@ -210,9 +219,12 @@ async function processJob(sessionId: string, silent = false) {
     writes.push(upsertAnalysis(sessionId, "issue_detection", issues, MODEL_HARD));
   } catch (err) {
     writes.push(upsertAnalysisError(sessionId, "issue_detection", err));
+    failed.push("issue_detection");
   }
 
-  await Promise.all(writes);
+  const writeError = (await Promise.all(writes)).find((r) => r.error)?.error;
+  if (writeError) throw new Error(`save analyses: ${writeError.message}`);
+  if (failed.length && !opts.lastAttempt) throw new Error(`${failed.join(", ")} failed; will retry`);
 
   // 4) transcript embedding for semantic search (when enabled in settings)
   try {
@@ -231,11 +243,45 @@ async function processJob(sessionId: string, silent = false) {
     console.error("embedding failed:", err);
   }
 
-  // Integration notifications — read settings, fire if conditions met
-  if (silent) return;
+  // Integration notifications — once per session, however often it is analysed.
+  if (opts.silent || !(await claimAlert(sessionId))) return;
   try {
     await dispatchIntegrations(sessionId, ws);
-  } catch (_) { /* non-fatal */ }
+  } catch (err) {
+    console.error("alert dispatch failed:", err);
+  }
+}
+
+/** Marks the session alerted; true only for the first caller. */
+async function claimAlert(sessionId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("sessions")
+    .update({ alerted_at: new Date().toISOString() })
+    .eq("id", sessionId)
+    .is("alerted_at", null)
+    .select("id");
+  if (error) throw new Error(`claim alert: ${error.message}`);
+  return (data ?? []).length > 0;
+}
+
+/** Deno's DNS lookup for outbound checks; null when the runtime can't resolve. */
+async function resolveHost(hostname: string): Promise<string[] | null> {
+  const lookup = (type: "A" | "AAAA") =>
+    Deno.resolveDns(hostname, type).catch((err) => {
+      if (err instanceof Deno.errors.NotFound) return [] as string[];
+      throw err;
+    });
+  try {
+    return (await Promise.all([lookup("A"), lookup("AAAA")])).flat();
+  } catch (err) {
+    console.warn("DNS lookup unavailable, checking the URL only:", err);
+    return null;
+  }
+}
+
+async function postAlert(channel: string, url: string, body: unknown) {
+  const sent = await postJsonOutbound(url, body, resolveHost);
+  if (!sent.ok) console.error(`${channel} alert failed: ${sent.error}`);
 }
 
 type NotifyOn = {
@@ -362,11 +408,7 @@ async function dispatchIntegrations(sessionId: string, ws: string) {
 
   const slack = slackCfg as { webhook_url?: string; enabled?: boolean; notify_on?: NotifyOn } | null;
   if (slack?.enabled && slack.webhook_url && ctx.shouldNotifyFor(slack.notify_on ?? {})) {
-    await fetch(slack.webhook_url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(alertSlack(ctx.alertFor(slack.notify_on ?? {}))),
-    });
+    await postAlert("slack", slack.webhook_url, alertSlack(ctx.alertFor(slack.notify_on ?? {})));
   }
 
   const email = emailCfg as { enabled?: boolean; to?: string; notify_on?: NotifyOn } | null;
@@ -377,11 +419,7 @@ async function dispatchIntegrations(sessionId: string, ws: string) {
 
   const webhook = webhookCfg as { enabled?: boolean; url?: string; notify_on?: NotifyOn } | null;
   if (webhook?.enabled && webhook.url && ctx.shouldNotifyFor(webhook.notify_on ?? {})) {
-    await fetch(webhook.url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(alertWebhook(ctx.alertFor(webhook.notify_on ?? {}), sessionId)),
-    });
+    await postAlert("webhook", webhook.url, alertWebhook(ctx.alertFor(webhook.notify_on ?? {}), sessionId));
   }
 }
 
@@ -404,7 +442,8 @@ function upsertAnalysisError(sessionId: string, kind: string, err: unknown) {
 }
 
 // ── queue drain ─────────────────────────────────────────────────────────────────
-Deno.serve(async () => {
+Deno.serve(async (req) => {
+  if (!isCronRequest(req)) return unauthorized();
   const { data: messages, error } = await supabase.rpc("read_analysis_jobs", {
     vt: VT,
     qty: BATCH,
@@ -416,8 +455,13 @@ Deno.serve(async () => {
   let processed = 0;
   for (const m of messages ?? []) {
     const job = m.message as { sessionId: string; silent?: boolean };
+    if (m.read_ct > MAX_ATTEMPTS) {
+      console.error(`job ${m.msg_id} (session ${job.sessionId}) failed ${MAX_ATTEMPTS} times; archiving`);
+      await supabase.rpc("archive_analysis_job", { msg_id: m.msg_id });
+      continue;
+    }
     try {
-      await processJob(job.sessionId, job.silent === true);
+      await processJob(job.sessionId, { silent: job.silent === true, lastAttempt: m.read_ct >= MAX_ATTEMPTS });
       await supabase.rpc("delete_analysis_job", { msg_id: m.msg_id });
       processed++;
     } catch (err) {

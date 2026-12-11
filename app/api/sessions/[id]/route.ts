@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { callerForSession, isDenied } from "@/lib/api-auth";
 import { PERMISSIONS } from "@/lib/permissions";
 import { db } from "@/lib/db";
+import { sessionRows } from "@/lib/data";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -26,19 +27,19 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   }
 
   const [turns, flags, analyses, recordings, events] = await Promise.all([
-    supabase.from("transcript_turns").select("*").eq("session_id", id).eq("workspace_id", ws).order("ts"),
-    supabase.from("flags").select("*").eq("session_id", id).eq("workspace_id", ws).order("ts"),
+    sessionRows(ws, id, "transcript_turns", "*"),
+    sessionRows(ws, id, "flags", "*"),
     supabase.from("analyses").select("*").eq("session_id", id).eq("workspace_id", ws),
     supabase.from("recordings").select("*").eq("session_id", id).eq("workspace_id", ws),
-    supabase.from("events").select("id, source, type, ts, payload").eq("session_id", id).eq("workspace_id", ws).order("ts"),
+    sessionRows(ws, id, "events", "id, source, type, ts, payload"),
   ]);
 
   return NextResponse.json({
     session,
-    transcript: turns.data ?? [],
-    flags: flags.data ?? [],
+    transcript: turns,
+    flags,
     analyses: analyses.data ?? [],
     recordings: recordings.data ?? [],
-    timeline: events.data ?? [],
+    timeline: events,
   });
 }

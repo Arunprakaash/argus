@@ -7,10 +7,7 @@
 //      mcp_calls about those sessions)
 //   3. Deletes MCP audit rows (mcp_calls) older than the same cutoff
 //
-// Auth: deployed with verify_jwt=false because the cron job sends the
-// project's sb_secret_… key, which is not a JWT, so the gateway's JWT check
-// rejected every call with 401. The function checks the bearer itself against
-// CRON_SECRET instead.
+// Auth: only the cron job's CRON_SECRET bearer (see _shared/cron-auth.ts).
 //
 // POST {"dry_run": true} returns what would be purged without deleting.
 //
@@ -19,10 +16,10 @@
 //   RECORDINGS_BUCKET (default: recordings)
 
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { isCronRequest, unauthorized } from "../_shared/cron-auth.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
-const CRON_SECRET = Deno.env.get("CRON_SECRET") ?? "";
 const BUCKET = Deno.env.get("RECORDINGS_BUCKET") ?? "recordings";
 const RETENTION_DAYS = Number(Deno.env.get("RETENTION_DAYS") ?? "90");
 const CHUNK = 100;
@@ -34,15 +31,6 @@ function json(body: unknown, status = 200) {
   });
 }
 
-function sameSecret(a: string, b: string) {
-  const x = new TextEncoder().encode(a);
-  const y = new TextEncoder().encode(b);
-  if (x.length !== y.length) return false;
-  let diff = 0;
-  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
-  return diff === 0;
-}
-
 function chunks<T>(items: T[], size: number): T[][] {
   const out: T[][] = [];
   for (let i = 0; i < items.length; i += size) out.push(items.slice(i, i + size));
@@ -50,10 +38,7 @@ function chunks<T>(items: T[], size: number): T[][] {
 }
 
 Deno.serve(async (req) => {
-  const bearer = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
-  if (!CRON_SECRET || !sameSecret(bearer, CRON_SECRET)) {
-    return json({ error: "unauthorized" }, 401);
-  }
+  if (!isCronRequest(req)) return unauthorized();
   if (!Number.isFinite(RETENTION_DAYS) || RETENTION_DAYS < 7) {
     return json({ error: `refusing to run with RETENTION_DAYS=${RETENTION_DAYS}` }, 500);
   }
