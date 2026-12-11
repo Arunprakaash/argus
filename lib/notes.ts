@@ -43,6 +43,31 @@ export const NOTE_COLUMNS = "id, note, author, author_id, parent_id, resolved_at
 
 /** Longest quote a note keeps from the transcript (annotations_quote_len). */
 export const NOTE_QUOTE_MAX = 500;
+export const NOTE_MAX = 5000;
+
+/** A note to save: a new thread, or a reply when `threadId` is set. */
+export type NewNote = { note: string; threadId: string | null; atSec: number | null; quote: string | null };
+
+/**
+ * Check a new note from a request body. Only a new thread can be about a moment
+ * (`atSec`, seconds from the call's start) or quote the transcript; a long quote
+ * is cut to NOTE_QUOTE_MAX.
+ */
+export function parseNewNote(input: Record<string, unknown>): { ok: true; value: NewNote } | { ok: false; error: string } {
+  const { note, threadId, atSec, quote } = input;
+  const body = typeof note === "string" ? note.trim() : "";
+  if (!body) return { ok: false, error: "Write something first." };
+  if (body.length > NOTE_MAX) return { ok: false, error: `Keep it under ${NOTE_MAX} characters.` };
+  if (threadId != null && typeof threadId !== "string") return { ok: false, error: "Unknown thread." };
+  const reply = typeof threadId === "string";
+  const at = atSec ?? null;
+  if (at !== null && (typeof at !== "number" || !Number.isFinite(at) || at < 0)) return { ok: false, error: "That isn't a time in the call." };
+  if (at !== null && reply) return { ok: false, error: "Only a new note can be pinned to a moment." };
+  if (quote != null && typeof quote !== "string") return { ok: false, error: "That quote isn't text." };
+  const quoted = typeof quote === "string" ? quote.trim().slice(0, NOTE_QUOTE_MAX) || null : null;
+  if (quoted !== null && reply) return { ok: false, error: "Only a new note can quote the transcript." };
+  return { ok: true, value: { note: body, threadId: reply ? threadId : null, atSec: at, quote: quoted } };
+}
 
 type Person = { name: string | null; email: string; avatarUrl: string | null };
 

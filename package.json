@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "lint": "next lint"
   },
   "dependencies": {
@@ -33,6 +34,7 @@
     "@types/react-dom": "^19.1.0",
     "pg": "^8.22.0",
     "supabase": "^2.108.0",
-    "typescript": "^5.8.0"
+    "typescript": "^5.8.0",
+    "vitest": "^3.2.7"
   }
 }
