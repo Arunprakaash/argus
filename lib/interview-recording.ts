@@ -38,7 +38,15 @@ export function parseS3HttpUrl(url: string, defaultRegion: string): ParsedS3Obje
 }
 
 /** Mint a presigned GET URL for the session's video, with the workspace's own bucket and credentials. */
-export async function signInterviewRecording(ws: WorkspaceId, metadata: unknown): Promise<{ url: string; expiresInSec: number }> {
+/**
+ * A time-limited link to a session's recording. With `downloadAs`, the link makes
+ * the browser save the file under that name instead of playing it.
+ */
+export async function signInterviewRecording(
+  ws: WorkspaceId,
+  metadata: unknown,
+  opts: { downloadAs?: string } = {},
+): Promise<{ url: string; expiresInSec: number }> {
   const source = await getRecordingSource(ws);
   if (!isRecordingSourceReady(source)) throw new RecordingNotFoundError();
   const rawUrl = extractRecordingUrl(metadata, source.field);
@@ -60,7 +68,9 @@ export async function signInterviewRecording(ws: WorkspaceId, metadata: unknown)
       Bucket: parsed.bucket,
       Key: parsed.key,
       ResponseContentType: "video/mp4",
-      ResponseContentDisposition: "inline",
+      ResponseContentDisposition: opts.downloadAs
+        ? `attachment; filename="${opts.downloadAs.replace(/["\\\r\n]/g, "")}"`
+        : "inline",
       ResponseCacheControl: `public, max-age=${PRESIGN_EXPIRES_SEC}, immutable`,
     }),
     { expiresIn: PRESIGN_EXPIRES_SEC },

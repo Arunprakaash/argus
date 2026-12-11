@@ -7,7 +7,8 @@ import type { TurnRow } from "@/lib/transcript-timeline";
 import { useTimeZone } from "./timezone";
 import { useTerms } from "./agent-profile-context";
 import { ResponseChip } from "./ResponseTimePanel";
-import { CheckIcon, LinkIcon } from "./icons";
+import { ChatIcon, CheckIcon, LinkIcon } from "./icons";
+import { useNoteMoments } from "./note-moments";
 import { useCopy } from "./use-copy";
 import type { Reply } from "@/lib/response-time";
 
@@ -40,26 +41,57 @@ export function MomentLinkButton({ sec }: { sec: number }) {
   );
 }
 
+/** How many notes point at this turn; opens the first in the notes panel. */
+function NoteBadge({ ids }: { ids: string[] }) {
+  const { focusNote, setLit } = useNoteMoments();
+  const label = `${ids.length} note${ids.length === 1 ? "" : "s"} here`;
+  return (
+    <button
+      type="button"
+      className="turn-notes"
+      title={label}
+      aria-label={label}
+      onClick={(e) => { e.stopPropagation(); focusNote(ids[0]); }}
+      onMouseEnter={() => setLit(ids[0])}
+      onMouseLeave={() => setLit(null)}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      <ChatIcon size={11} />{ids.length}
+    </button>
+  );
+}
+
 /**
  * One transcript turn: a small speaker label line, then the words. Used by the
- * session view and the replay. `atSec` (when the turn starts) adds a copy-link button.
+ * session view and the replay. `atSec` (when the turn starts) adds a copy-link
+ * button and lets a selection of its words start a note there; `noteIds` are
+ * the notes pointing at it.
  */
 export default function TranscriptTurn({
-  turn, startMs, atSec, reply, className = "", ref, ...rest
+  turn, startMs, atSec, reply, noteIds, className = "", ref, ...rest
 }: {
   turn: TurnRow;
   startMs: number;
   atSec?: number;
   reply?: Reply;
+  noteIds?: string[];
   ref?: Ref<HTMLDivElement>;
 } & HTMLAttributes<HTMLDivElement>) {
   const { Person } = useTerms();
+  const { litId } = useNoteMoments();
+  const lit = !!litId && !!noteIds?.includes(litId);
   return (
-    <div ref={ref} className={`turn ${turn.role}${turn.interrupted ? " interrupted" : ""} ${className}`.trim()} {...rest}>
+    <div
+      ref={ref}
+      className={`turn ${turn.role}${turn.interrupted ? " interrupted" : ""}${lit ? " lit" : ""} ${className}`.trim()}
+      data-at={atSec}
+      {...rest}
+    >
       <div className="turn-head">
         <span className="turn-role">{turn.role === "assistant" ? "Agent" : Person}</span>
         {reply && <ResponseChip reply={reply} />}
         {turn.interrupted && <span className="turn-flag">Interrupted</span>}
+        {noteIds && noteIds.length > 0 && <NoteBadge ids={noteIds} />}
         {atSec !== undefined && <MomentLinkButton sec={atSec} />}
         <CallTime iso={turn.ts} startMs={startMs} />
       </div>

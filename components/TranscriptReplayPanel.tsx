@@ -1,12 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { fmtTimecode, titleCase } from "@/lib/format";
 import { flagTypeFor, toolLabel, type AgentProfile } from "@/lib/agent-profile";
 import { useAgentProfile, useToolLabel, useTerms } from "./agent-profile-context";
+import TranscriptSelection from "./TranscriptSelection";
 import TranscriptTurn from "./TranscriptTurn";
+import { notesByItem, useNoteMoments, type NoteMoment } from "./note-moments";
 import ToolCallRow from "./ToolCallRow";
-import { usePlayerHandle } from "./player";
+import { usePlayerHandle, usePublishTime } from "./player";
+import { useCan } from "./workspace-context";
+import { PERMISSIONS } from "@/lib/permissions";
+import { ChatIcon } from "./icons";
 import {
   activeKeyAtTime, anchorMs, itemKey, itemStartSec, mergeTranscript, offsetSec,
   type MergedItem, type ToolEventRow, type TurnItem, type TurnRow,
@@ -237,29 +242,45 @@ function activeMarkerIdAtTime(markers: TimelineMarker[], anchor: number, current
 }
 
 const PLAYBACK_SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
+/** Press this key (outside a text field) to start a note at the playhead. */
+const NOTE_SHORTCUT = "n";
+
+const isTyping = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+/** Treat the signed video link as expired this long before it really is. */
+const URL_EXPIRY_MARGIN_SEC = 30;
+/** Gap kept between the options menu and the window edge. */
+const MENU_EDGE_GAP_PX = 8;
 
 function ReplayControls({
   videoRef,
   shellRef,
-  videoUrl,
+  downloadHref,
   isPlaying,
   onTogglePlay,
   playbackSec,
   duration,
   playbackRate,
   onPlaybackRate,
+  onAddNote,
 }: {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   shellRef: React.RefObject<HTMLDivElement | null>;
-  videoUrl: string;
+  /** Saves the recording as a file (the API redirects to an attachment link). */
+  downloadHref: string;
   isPlaying: boolean;
   onTogglePlay: () => void;
   playbackSec: number;
   duration: number;
   playbackRate: number;
   onPlaybackRate: (rate: number) => void;
+  /** Start a note at the playhead; absent for people who can't write notes. */
+  onAddNote?: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  // Opens upward when the panel would run past the bottom of the window.
+  const [menuUp, setMenuUp] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [pipSupported, setPipSupported] = useState(false);
   const [fsSupported, setFsSupported] = useState(false);
@@ -275,8 +296,26 @@ function ReplayControls({
     function close(e: MouseEvent) {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
     }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setMenuOpen(false);
+    }
     document.addEventListener("click", close);
-    return () => document.removeEventListener("click", close);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("click", close);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
+
+  // Measure before paint, so the panel never flashes in the wrong place.
+  useLayoutEffect(() => {
+    if (!menuOpen) { setMenuUp(false); return; }
+    const trigger = menuRef.current?.getBoundingClientRect();
+    const panel = panelRef.current;
+    if (!trigger || !panel) return;
+    const below = window.innerHeight - trigger.bottom - MENU_EDGE_GAP_PX;
+    const above = trigger.top - MENU_EDGE_GAP_PX;
+    setMenuUp(panel.offsetHeight > below && above > below);
   }, [menuOpen]);
 
   useEffect(() => {
@@ -333,6 +372,17 @@ function ReplayControls({
         {fmtTimecode(playbackSec)}{duration > 0 ? ` / ${fmtTimecode(duration)}` : ""}
       </span>
       <div className="replay-controls-spacer" />
+      {onAddNote && (
+        <button
+          type="button"
+          className="replay-add-note"
+          onClick={onAddNote}
+          title={`Add a note at ${fmtTimecode(playbackSec)} (${NOTE_SHORTCUT.toUpperCase()})`}
+        >
+          <ChatIcon size={13} />Note at <span className="mono">{fmtTimecode(playbackSec)}</span>
+          <kbd>{NOTE_SHORTCUT.toUpperCase()}</kbd>
+        </button>
+      )}
       {fsSupported && (
         <button
           type="button"
@@ -373,15 +423,14 @@ function ReplayControls({
           </svg>
         </button>
         {menuOpen && (
-          <div className={`replay-menu-panel${isFullscreen ? " replay-menu-panel-up" : ""}`} role="menu">
+          <div ref={panelRef} className={`replay-menu-panel${isFullscreen || menuUp ? " replay-menu-panel-up" : ""}`} role="menu">
             {pipSupported && (
               <button type="button" className="replay-menu-item" role="menuitem" onClick={() => { void togglePiP(); }}>
                 Picture-in-picture
               </button>
             )}
             <a
-              href={videoUrl}
-              download="interview-recording.mp4"
+              href={downloadHref}
               className="replay-menu-item"
               role="menuitem"
               onClick={() => setMenuOpen(false)}
@@ -416,6 +465,7 @@ function FlagTimeline({
   videoDuration,
   playbackSec,
   onSeek,
+  notes,
 }: {
   markers: TimelineMarker[];
   anchor: number;
@@ -423,8 +473,15 @@ function FlagTimeline({
   videoDuration: number;
   playbackSec: number;
   onSeek: (sec: number) => void;
+  /** Open notes pinned to a moment, drawn on the same track. */
+  notes: NoteMoment[];
 }) {
-  const duration = timelineDuration(videoDuration, durationSec, markers, anchor);
+  const { focusNote, setLit } = useNoteMoments();
+  const duration = Math.max(
+    timelineDuration(videoDuration, durationSec, markers, anchor),
+    ...notes.map((n) => n.atSec),
+  );
+  const pctAt = (sec: number) => (duration > 0 ? Math.min(100, Math.max(0, (sec / duration) * 100)) : 0);
   const playPct = duration > 0 ? Math.min(100, (playbackSec / duration) * 100) : 0;
   const activeMarkerId = activeMarkerIdAtTime(markers, anchor, playbackSec);
   const [hoveredMarkerId, setHoveredMarkerId] = useState<string | null>(null);
@@ -441,9 +498,9 @@ function FlagTimeline({
   return (
     <div className="replay-flag-timeline">
       <div className="replay-flag-timeline-head">
-        <span className="replay-video-label" style={{ padding: 0 }}>Flags</span>
+        <span className="replay-video-label" style={{ padding: 0 }}>{notes.length ? "Flags and notes" : "Flags"}</span>
       </div>
-      {markers.length === 0 ? (
+      {markers.length === 0 && notes.length === 0 ? (
         <div className="replay-flag-empty muted">No behavioral flags raised.</div>
       ) : (
         <>
@@ -480,7 +537,23 @@ function FlagTimeline({
                 />
               );
             })}
+            {notes.map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                className="replay-note-marker"
+                style={{ left: `${pctAt(n.atSec)}%` }}
+                data-tip={`${n.author} · ${fmtTimecode(n.atSec)}\n${n.body}`}
+                aria-label={`Note by ${n.author} at ${fmtTimecode(n.atSec)}: ${n.body}`}
+                onMouseEnter={() => setLit(n.id)}
+                onMouseLeave={() => setLit(null)}
+                onClick={(e) => { e.stopPropagation(); onSeek(n.atSec); focusNote(n.id); }}
+              />
+            ))}
           </div>
+          {markers.length === 0 ? (
+            <div className="replay-flag-empty muted">No behavioral flags raised.</div>
+          ) : (
           <ul className="replay-flag-list">
             {markers.map((marker) => {
               const offset = offsetSec(marker.ts, anchor);
@@ -500,6 +573,7 @@ function FlagTimeline({
               );
             })}
           </ul>
+          )}
         </>
       )}
     </div>
@@ -532,10 +606,15 @@ export default function TranscriptReplayPanel({
   const profile = useAgentProfile();
   const { Conversation } = useTerms();
   const timelineMarkers = useMemo(() => buildTimelineMarkers(flags, merged, profile), [flags, merged, profile]);
+  const { moments, startNote } = useNoteMoments();
+  const notesAt = useMemo(() => notesByItem(moments, (sec) => activeKeyAtTime(merged, anchor, sec)), [moments, merged, anchor]);
+  const publishTime = usePublishTime();
+  const canWrite = useCan(PERMISSIONS.notesWrite);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const shellRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const transcriptRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef<Map<string, HTMLDivElement>>(new Map());
   const scrollLockUntil = useRef(0);
   const lastActiveRef = useRef<string | null>(null);
@@ -559,10 +638,6 @@ export default function TranscriptReplayPanel({
   );
 
   useEffect(() => {
-    setVideoUrl(initialVideoUrl);
-  }, [initialVideoUrl]);
-
-  useEffect(() => {
     const video = videoRef.current;
     if (video) video.playbackRate = playbackRate;
   }, [playbackRate, videoUrl]);
@@ -574,16 +649,24 @@ export default function TranscriptReplayPanel({
     else video.pause();
   }, []);
 
-  const refreshVideoUrl = useCallback(async () => {
+  // The signed link is set once and replaced only after it expires: swapping a
+  // video's src reloads it. A playing video keeps its connection, so an expired
+  // link only shows up as an error on the next range request (seek, rebuffer).
+  const urlSignedAt = useRef(Date.now());
+  const wasPlaying = useRef(false);
+  const recoverExpiredUrl = useCallback(async () => {
     const video = videoRef.current;
     if (!video) return;
-    pendingSeek.current = { time: video.currentTime, play: !video.paused };
+    const ageSec = (Date.now() - urlSignedAt.current) / 1000;
+    if (ageSec < expiresInSec - URL_EXPIRY_MARGIN_SEC) return; // a real error, not an expired link
+    pendingSeek.current = { time: video.currentTime, play: wasPlaying.current };
     const res = await fetch(`/api/sessions/${sessionId}/interview-recording`);
     if (!res.ok) return;
-    const data = await res.json();
-    if (!data?.url) return;
+    const data = (await res.json()) as { url?: string };
+    if (!data.url) return;
+    urlSignedAt.current = Date.now();
     setVideoUrl(data.url);
-  }, [sessionId]);
+  }, [sessionId, expiresInSec]);
 
   const onVideoLoaded = useCallback(() => {
     const video = videoRef.current;
@@ -592,12 +675,6 @@ export default function TranscriptReplayPanel({
     pendingSeek.current = null;
     seekVideo(video, pending.time, pending.play);
   }, []);
-
-  useEffect(() => {
-    const refreshMs = Math.max(60_000, (expiresInSec - 60) * 1000);
-    const timer = setInterval(() => { void refreshVideoUrl(); }, refreshMs);
-    return () => clearInterval(timer);
-  }, [expiresInSec, refreshVideoUrl]);
 
   useEffect(() => {
     if (!activeKey || activeKey === lastActiveRef.current) return;
@@ -612,8 +689,9 @@ export default function TranscriptReplayPanel({
     const video = videoRef.current;
     if (!video) return;
     setPlaybackSec(video.currentTime);
+    publishTime(video.currentTime);
     setActiveKey(activeKeyAtTime(merged, anchor, video.currentTime));
-  }, [merged, anchor]);
+  }, [merged, anchor, publishTime]);
 
   const onVideoMetadata = useCallback(() => {
     const video = videoRef.current;
@@ -627,10 +705,38 @@ export default function TranscriptReplayPanel({
     if (!video) return;
     seekVideo(video, sec, play ?? !video.paused);
     setPlaybackSec(sec);
+    publishTime(sec);
     setActiveKey(activeKeyAtTime(merged, anchor, sec));
-  }, [merged, anchor]);
+  }, [merged, anchor, publishTime]);
 
-  usePlayerHandle({ seek: seekTo, time: () => videoRef.current?.currentTime ?? null });
+  usePlayerHandle({
+    seek: seekTo,
+    time: () => videoRef.current?.currentTime ?? null,
+    pause: () => videoRef.current?.pause(),
+  });
+  // Nothing plays once the replay is gone.
+  useEffect(() => () => publishTime(null), [publishTime]);
+
+  /** Start a note in the notes panel at the playhead (pauses: you're writing about this moment). */
+  const noteHere = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || !canWrite) return;
+    video.pause();
+    startNote({ atSec: Math.floor(video.currentTime), quote: null });
+  }, [canWrite, startNote]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== NOTE_SHORTCUT || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+      e.preventDefault();
+      noteHere();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [noteHere]);
+
+  /** Transcript text being selected: finishing the selection must not seek. */
+  const selecting = () => !!window.getSelection()?.toString();
 
   if (merged.length === 0) return <div className="empty">No transcript.</div>;
 
@@ -652,21 +758,23 @@ export default function TranscriptReplayPanel({
               onLoadedMetadata={onVideoMetadata}
               onDurationChange={onVideoMetadata}
               onLoadedData={onVideoLoaded}
-              onPlay={() => setIsPlaying(true)}
-              onPause={() => setIsPlaying(false)}
+              onPlay={() => { wasPlaying.current = true; setIsPlaying(true); }}
+              onPause={() => { wasPlaying.current = false; setIsPlaying(false); }}
+              onError={() => { void recoverExpiredUrl(); }}
             />
             <VisionBboxOverlay videoRef={videoRef} boxes={activeBoxes} />
           </div>
           <ReplayControls
             videoRef={videoRef}
             shellRef={shellRef}
-            videoUrl={videoUrl}
+            downloadHref={`/api/sessions/${sessionId}/interview-recording?download=1`}
             isPlaying={isPlaying}
             onTogglePlay={togglePlay}
             playbackSec={playbackSec}
             duration={timelineLen}
             playbackRate={playbackRate}
             onPlaybackRate={setPlaybackRate}
+            onAddNote={canWrite ? noteHere : undefined}
           />
         </div>
         <FlagTimeline
@@ -676,6 +784,7 @@ export default function TranscriptReplayPanel({
           videoDuration={videoDuration}
           playbackSec={playbackSec}
           onSeek={seekTo}
+          notes={moments}
         />
       </div>
       <div
@@ -683,7 +792,8 @@ export default function TranscriptReplayPanel({
         ref={scrollRef}
         onScroll={() => { scrollLockUntil.current = Date.now() + 2000; }}
       >
-        <div className="transcript replay-transcript">
+        <div className="transcript replay-transcript" ref={transcriptRef}>
+          <TranscriptSelection container={transcriptRef} />
           {merged.map((item, i) => {
             if (item._kind === "turn") {
               const key = itemKey(item);
@@ -696,9 +806,10 @@ export default function TranscriptReplayPanel({
                   startMs={anchor}
                   atSec={at}
                   reply={replyByTurn?.get(item.id)}
+                  noteIds={notesAt.get(key)}
                   ref={(el) => { if (el) rowRefs.current.set(key, el); else rowRefs.current.delete(key); }}
                   className={`turn-seekable${isActive ? " active" : ""}`}
-                  onClick={() => seekTo(at, true)}
+                  onClick={() => { if (!selecting()) seekTo(at, true); }}
                   role="button"
                   tabIndex={0}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); seekTo(at, true); } }}

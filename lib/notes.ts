@@ -19,6 +19,8 @@ export type Note = {
 export type NoteThread = Note & {
   /** The moment in the call the thread is about (seconds from its start), if pinned. */
   atSec: number | null;
+  /** The transcript words the thread is about, when it was started from a selection. */
+  quote: string | null;
   replies: Note[];
   resolved: { at: string; by: string } | null;
 };
@@ -32,11 +34,15 @@ export type NoteRow = {
   resolved_at: string | null;
   resolved_by: string | null;
   at_sec: number | null;
+  quote: string | null;
   created_at: string;
 };
 
 /** Columns a NoteRow needs. */
-export const NOTE_COLUMNS = "id, note, author, author_id, parent_id, resolved_at, resolved_by, at_sec, created_at";
+export const NOTE_COLUMNS = "id, note, author, author_id, parent_id, resolved_at, resolved_by, at_sec, quote, created_at";
+
+/** Longest quote a note keeps from the transcript (annotations_quote_len). */
+export const NOTE_QUOTE_MAX = 500;
 
 type Person = { name: string | null; email: string; avatarUrl: string | null };
 
@@ -64,6 +70,7 @@ export function toThreads(rows: NoteRow[], people: Map<string, Person>, nameOf: 
       return {
         ...note(r),
         atSec: r.at_sec,
+        quote: r.quote,
         replies: (replies.get(r.id) ?? []).sort(byTime).map(note),
         resolved: r.resolved_at ? { at: r.resolved_at, by: by ? nameOf(by) : "someone" } : null,
       };

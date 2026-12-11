@@ -623,9 +623,19 @@ audio { width: 100%; margin-top: 4px; }
 /* A note's moment: jumps the replay there. Also the pinned chip in the composer. */
 .nc-at { display: inline-flex; align-items: center; gap: 4px; margin-right: 6px; padding: 0 6px; height: 20px; vertical-align: 1px; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface); color: var(--primary); font: inherit; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
 .nc-at:hover { background: var(--panel); }
-.nc-at.pinned { margin-top: 6px; }
-.nc-pin { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
-.nc-pin:hover { color: var(--text); }
+/* A new note's moment, under the box: the time it's about (× makes it about the whole call). */
+.nc-moment { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+.nc-at.pinned { margin: 0; padding-right: 2px; cursor: default; }
+.nc-at-x { display: inline-grid; place-items: center; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; opacity: .7; cursor: pointer; }
+.nc-at-x:hover { opacity: 1; background: var(--panel-2); }
+.nc-time-add { display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
+.nc-time-add:hover { color: var(--text); }
+/* Transcript words a note is about. */
+.nc-quote { margin: 6px 0 0; padding: 1px 0 1px 8px; border-left: 2px solid var(--border-strong); color: var(--muted); font-size: 12.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.nc-draft-quote { display: flex; align-items: flex-start; gap: 4px; margin-bottom: 8px; }
+.nc-draft-quote .nc-quote { flex: 1; margin: 0; }
+.nc-draft-quote .nc-icon { width: 20px; height: 20px; flex: none; }
+.nc-section { margin: 0; padding: 12px 16px 4px; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted-2); }
 .nc-input {
   display: block; width: 100%; min-height: 34px; padding: 7px 34px 7px 9px;
   border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text);
@@ -781,6 +791,9 @@ audio { width: 100%; margin-top: 4px; }
   border: 1px solid var(--border-strong);
   box-shadow: 0 4px 16px rgba(26, 57, 64, .12);
   padding: 4px 0;
+  /* Fallback when neither direction has room: scroll inside the panel. */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
 }
 .replay-menu-panel-up,
 .replay-video-shell:fullscreen .replay-menu-panel {
@@ -837,6 +850,8 @@ audio { width: 100%; margin-top: 4px; }
   cursor: pointer;
   margin-bottom: 12px;
 }
+/* Room above the track for note pins. */
+.replay-flag-track:has(.replay-note-marker) { margin-top: 14px; }
 .replay-flag-playhead {
   position: absolute;
   top: -3px;
@@ -861,6 +876,50 @@ audio { width: 100%; margin-top: 4px; }
 }
 .replay-flag-marker:hover { transform: translate(-50%, -50%) scale(1.15); }
 .replay-flag-marker.vision { background: var(--muted-2); }
+/* Notes about a moment: a pin above the track in the primary colour, so they read apart from flags. */
+.replay-note-marker {
+  position: absolute;
+  top: -12px;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: none;
+  transform: translateX(-50%);
+  cursor: pointer;
+  z-index: 1;
+}
+.replay-note-marker::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  border: 2px solid var(--bg);
+  border-radius: 50% 50% 50% 0;
+  background: var(--primary);
+  transform: rotate(-45deg);
+}
+.replay-note-marker:hover, .replay-note-marker:focus-visible { z-index: 2; }
+.replay-note-marker:hover::before, .replay-note-marker:focus-visible::before { background: var(--primary-hover); }
+.replay-note-marker::after {
+  content: attr(data-tip);
+  display: none;
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 4px);
+  width: max-content;
+  max-width: 240px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--text);
+  color: var(--bg);
+  font-size: 11.5px;
+  line-height: 1.4;
+  white-space: pre-line;
+  text-align: left;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.replay-note-marker:hover::after, .replay-note-marker:focus-visible::after { display: block; }
 .replay-flag-list {
   list-style: none;
   margin: 0;
@@ -900,6 +959,17 @@ audio { width: 100%; margin-top: 4px; }
 .turn.turn-seekable:hover { background: color-mix(in srgb, var(--panel) 55%, transparent); }
 /* The playing turn, or the turn a ?t= link points at. */
 .turn.active { background: var(--panel); }
+/* The line a pointed-at note is about. */
+.turn.lit { box-shadow: inset 3px 0 0 var(--primary); }
+.turn-notes { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border: 0; border-radius: 9px; background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+.turn-notes:hover { background: color-mix(in srgb, var(--primary) 18%, transparent); }
+/* Selected transcript words: start a note on them, or copy a link to their moment. */
+.sel-bar { position: fixed; z-index: 60; display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--text); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); transform: translate(-50%, -100%); }
+.sel-bar button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--bg); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.sel-bar button:hover { background: color-mix(in srgb, var(--bg) 14%, transparent); }
+.replay-add-note { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.replay-add-note:hover { border-color: var(--primary); color: var(--primary); }
+.replay-add-note kbd { font: inherit; font-size: 10.5px; color: var(--muted-2); border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; }
 /* Tool calls between transcript turns. */
 .tool-row { margin: 3px 0; }
 .tool-row-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 14px; border: 0; background: color-mix(in srgb, var(--muted) 13%, transparent); color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }

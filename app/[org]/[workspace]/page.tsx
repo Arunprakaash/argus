@@ -1,4 +1,5 @@
-import { listSessions, getDashboardStats, getResponseTimeStats, PAGE_SIZE } from "@/lib/data";
+import { listSessions, getDashboardStats, getResponseTimeStats } from "@/lib/data";
+import { PAGE_SIZE } from "@/lib/paging";
 import { getSemanticSearchSettings } from "@/lib/settings";
 import SessionsFilter from "@/components/SessionsFilter";
 import LiveIndicator from "@/components/LiveIndicator";

@@ -3,6 +3,7 @@ import { callerForSession, isDenied } from "@/lib/api-auth";
 import { PERMISSIONS } from "@/lib/permissions";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { serverError } from "@/lib/api-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,7 +25,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     .order("created_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return serverError("GET sessions/[id]/recording", error);
   if (!rec) return NextResponse.json({ error: "no recording" }, { status: 404 });
 
   const { data: signed, error: signErr } = await supabase.storage

@@ -10,7 +10,8 @@ import { matchPeople, mentionParts, mentionQuery, toMentionTokens, type Mentiona
 import type { Note, NoteThread } from "@/lib/notes";
 import Avatar from "./Avatar";
 import { ArrowUpIcon, ChatIcon, CheckIcon, ClockIcon, FilterIcon, MoreIcon, UndoIcon, XIcon } from "./icons";
-import { usePlayer } from "./player";
+import { useNoteMoments } from "./note-moments";
+import { usePlaybackTime, usePlayer } from "./player";
 import { usePopover } from "./use-popover";
 import { useCan } from "./workspace-context";
 
@@ -19,9 +20,14 @@ import { useCan } from "./workspace-context";
 // thread first, under the box for a new note. Replies stay folded until you
 // open the thread; the open thread shows them and its reply box. Type @ to
 // mention someone who can open this workspace; the inbox links back here
-// with ?note=<id>, which opens that thread and scrolls to the note. With a
-// recording, a new note can be pinned to the moment the replay is at; the
-// note's time then jumps the replay back there.
+// with ?note=<id>, which opens that thread and scrolls to the note.
+//
+// A new note is about a moment of the call when it can be: the box shows the
+// replay's time once it has played and freezes it when you start writing
+// (writing pauses the replay). The replay's "Note at" button and N key, and
+// selecting words in the transcript, start a note here at that moment (with
+// the words quoted). Notes about a moment are listed in call order, above notes
+// about the whole call, and show up on the replay timeline and their transcript line.
 
 export type NoteViewer = { id: string; label: string };
 
@@ -40,13 +46,16 @@ const MAX_COMPOSER_HEIGHT = 160;
 
 type Api = (method: "GET" | "POST" | "PATCH" | "DELETE", body?: object) => Promise<boolean>;
 
-export default function NotesPanel({ sessionId, initial, viewer, people, canPin }: {
+/** A note's text with mentions as names, for places that show it plainly (timeline tooltips). */
+function plainText(n: Note): string {
+  return mentionParts(n.body).map((p) => (typeof p === "string" ? p : `@${n.mentions[p.id] ?? "someone"}`)).join("");
+}
+
+export default function NotesPanel({ sessionId, initial, viewer, people }: {
   sessionId: string;
   initial: NoteThread[];
   viewer: NoteViewer;
   people: Mentionable[];
-  /** The session has a recording, so a note can be pinned to a moment of it. */
-  canPin: boolean;
 }) {
   const canWrite = useCan(PERMISSIONS.notesWrite);
   const canDeleteAny = useCan(PERMISSIONS.workspaceManage);
@@ -56,6 +65,7 @@ export default function NotesPanel({ sessionId, initial, viewer, people, canPin 
   const [activeId, setActiveId] = useState<string | null>(null);
   const noteParam = useSearchParams().get("note");
   const focusId = isUuid(noteParam) ? noteParam : null;
+  const { setMoments, focus, litId, setLit } = useNoteMoments();
 
   /** Every change answers with the session's threads. */
   const api: Api = useCallback(async (method, body) => {
@@ -98,11 +108,36 @@ export default function NotesPanel({ sessionId, initial, viewer, people, canPin 
     requestAnimationFrame(() => document.getElementById(`note-${focusId}`)?.scrollIntoView({ block: "center", behavior: "smooth" }));
   }, [focusId, threads]);
 
+  // Open notes about a moment show on the replay timeline and their transcript line.
+  useEffect(() => {
+    setMoments(threads.flatMap((t) => (t.atSec === null || t.resolved
+      ? []
+      : [{ id: t.id, atSec: t.atSec, author: t.author.name, body: plainText(t) }])));
+  }, [threads, setMoments]);
+  useEffect(() => () => setMoments([]), [setMoments]);
+
+  // A marker or a transcript badge asked for a note: open its thread and show it.
+  const focused = useRef(focus?.seq ?? 0);
+  useEffect(() => {
+    if (!focus || focus.seq === focused.current) return;
+    focused.current = focus.seq;
+    const thread = threads.find((t) => t.id === focus.id);
+    if (!thread) return;
+    setActiveId(thread.id);
+    if (thread.resolved) setFilter((f) => (f === "open" ? "all" : f));
+    requestAnimationFrame(() => document.getElementById(`note-${thread.id}`)?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+  }, [focus, threads]);
+
   const canDelete = (n: Note) => canWrite && (canDeleteAny || n.author.id === viewer.id);
   const openCount = threads.filter((t) => !t.resolved).length;
-  const list = threads
-    .filter((t) => (filter === "all" ? true : filter === "resolved" ? !!t.resolved : !t.resolved))
-    .reverse();
+  const listed = threads.filter((t) => (filter === "all" ? true : filter === "resolved" ? !!t.resolved : !t.resolved));
+  // About a moment: in call order. About the whole call: newest first.
+  const inCall = listed.filter((t) => t.atSec !== null).sort((a, b) => a.atSec! - b.atSec!);
+  const wholeCall = listed.filter((t) => t.atSec === null).reverse();
+  const groups = [
+    { title: "In the call", threads: inCall },
+    { title: "Whole call", threads: wholeCall },
+  ].filter((g) => g.threads.length > 0);
 
   return (
     <Ctx.Provider value={{ people, viewerId: viewer.id, focusId }}>
@@ -117,32 +152,40 @@ export default function NotesPanel({ sessionId, initial, viewer, people, canPin 
       <div className="nc-scroll">
         {canWrite ? (
           <div className="nc-new">
-            <Composer placeholder="Add a note, @ to mention" pinnable={canPin} onSubmit={(note, atSec) => api("POST", { note, atSec })} />
+            <Composer placeholder="Add a note, @ to mention" timed onSubmit={(note, moment) => api("POST", { note, ...moment })} />
           </div>
         ) : (
           <p className="nc-readonly">Read-only. You can read notes but not add them.</p>
         )}
         {error && <p className="nc-err" role="alert">{error}</p>}
 
-        {list.length === 0 ? (
+        {listed.length === 0 ? (
           <p className="nc-empty">
             <ChatIcon size={15} />
             {filter === "open" && threads.length > 0 ? "All resolved." : FILTERS.find((f) => f.id === filter)!.empty}
           </p>
         ) : (
-          <ul className="nc-list">
-            {list.map((t) => (
-              <Thread
-                key={t.id}
-                thread={t}
-                active={activeId === t.id}
-                onActivate={() => setActiveId(t.id)}
-                api={api}
-                canWrite={canWrite}
-                canDelete={canDelete}
-              />
-            ))}
-          </ul>
+          groups.map((g) => (
+            <section key={g.title} aria-label={g.title}>
+              {/* Headings only matter when both kinds are listed. */}
+              {groups.length > 1 && <h3 className="nc-section">{g.title}</h3>}
+              <ul className="nc-list">
+                {g.threads.map((t) => (
+                  <Thread
+                    key={t.id}
+                    thread={t}
+                    active={activeId === t.id}
+                    lit={litId === t.id}
+                    onActivate={() => setActiveId(t.id)}
+                    onPoint={t.atSec === null ? undefined : (on) => setLit(on ? t.id : null)}
+                    api={api}
+                    canWrite={canWrite}
+                    canDelete={canDelete}
+                  />
+                ))}
+              </ul>
+            </section>
+          ))
         )}
       </div>
     </div>
@@ -206,10 +249,14 @@ function MoreMenu({ label, onDelete }: { label: string; onDelete: () => void }) 
   );
 }
 
-function Thread({ thread: t, active, onActivate, api, canWrite, canDelete }: {
+function Thread({ thread: t, active, lit, onActivate, onPoint, api, canWrite, canDelete }: {
   thread: NoteThread;
   active: boolean;
+  /** Pointed at from the replay timeline or the transcript. */
+  lit: boolean;
   onActivate: () => void;
+  /** Hovering a note about a moment lights up that moment elsewhere. */
+  onPoint?: (on: boolean) => void;
   api: Api;
   canWrite: boolean;
   canDelete: (n: Note) => boolean;
@@ -223,10 +270,17 @@ function Thread({ thread: t, active, onActivate, api, canWrite, canDelete }: {
   };
 
   return (
-    <li className={`nc-thread${active ? " hot" : ""}${t.resolved ? " resolved" : ""}`} onClick={onActivate} onFocus={onActivate}>
+    <li
+      className={`nc-thread${active || lit ? " hot" : ""}${t.resolved ? " resolved" : ""}`}
+      onClick={onActivate}
+      onFocus={onActivate}
+      onMouseEnter={onPoint && (() => onPoint(true))}
+      onMouseLeave={onPoint && (() => onPoint(false))}
+    >
       <NoteView
         note={t}
         atSec={t.atSec}
+        quote={t.quote}
         icons={
           <>
             {canWrite && (t.resolved ? (
@@ -266,7 +320,13 @@ function Thread({ thread: t, active, onActivate, api, canWrite, canDelete }: {
   );
 }
 
-function NoteView({ note: n, atSec = null, icons }: { note: Note; atSec?: number | null; icons?: React.ReactNode }) {
+function NoteView({ note: n, atSec = null, quote = null, icons }: {
+  note: Note;
+  atSec?: number | null;
+  /** Transcript words the note is about. */
+  quote?: string | null;
+  icons?: React.ReactNode;
+}) {
   const { focusId, viewerId } = useContext(Ctx);
   const tz = useTimeZone();
   const { seek } = usePlayer();
@@ -283,6 +343,7 @@ function NoteView({ note: n, atSec = null, icons }: { note: Note; atSec?: number
         </time>
         {icons && <span className="nc-icons">{icons}</span>}
       </div>
+      {quote && <blockquote className="nc-quote">{quote}</blockquote>}
       <div className="nc-body">
         {atSec !== null && (
           <button type="button" className="nc-at" title="Play from here" onClick={(e) => { e.stopPropagation(); seek(atSec); }}>
@@ -301,16 +362,47 @@ function NoteView({ note: n, atSec = null, icons }: { note: Note; atSec?: number
  * A box that grows with its text. Enter sends, Shift+Enter is a new line,
  * Escape clears it. @ opens the list of people to mention.
  */
-function Composer({ placeholder, pinnable = false, onSubmit }: {
+function Composer({ placeholder, timed = false, onSubmit }: {
   placeholder: string;
-  /** Offer to pin the note to where the replay is. */
-  pinnable?: boolean;
-  onSubmit: (note: string, atSec: number | null) => Promise<boolean>;
+  /** A new thread, which can be about a moment and quote the transcript (a reply can't). */
+  timed?: boolean;
+  onSubmit: (note: string, moment: { atSec: number | null; quote: string | null }) => Promise<boolean>;
 }) {
   const { people } = useContext(Ctx);
   const player = usePlayer();
-  const [atSec, setAtSec] = useState<number | null>(null);
+  const live = usePlaybackTime();
+  const { draft } = useNoteMoments();
   const area = useRef<HTMLTextAreaElement>(null);
+  // The note's moment. Until you start writing it follows the replay (once the
+  // replay has played: nothing is stamped 0:00); then it stays where you were.
+  const [atSec, setAtSec] = useState<number | null>(null);
+  const [noTime, setNoTime] = useState(false);
+  const [quote, setQuote] = useState<string | null>(null);
+  const playedTo = live !== null && live > 0 ? live : null;
+  const offered = atSec ?? playedTo;
+  const moment = timed && !noTime ? offered : null;
+
+  // A note started from the replay ("Note at", N) or a transcript selection.
+  const handledDraft = useRef(draft?.seq ?? 0);
+  useEffect(() => {
+    if (!timed || !draft || draft.seq === handledDraft.current) return;
+    handledDraft.current = draft.seq;
+    setAtSec(draft.atSec);
+    setNoTime(draft.atSec === null);
+    setQuote(draft.quote);
+    player.pause();
+    area.current?.focus();
+    area.current?.scrollIntoView({ block: "nearest" });
+  }, [timed, draft, player]);
+
+  /** Writing pauses the replay and keeps the moment you stopped at. */
+  function onWrite(value: string) {
+    if (timed && value.trim() && !note.trim()) {
+      player.pause();
+      if (atSec === null) setAtSec(playedTo);
+    }
+    setNote(value);
+  }
   const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   // People picked from the @ list; "@Name" becomes a mention token on send.
@@ -355,6 +447,8 @@ function Composer({ placeholder, pinnable = false, onSubmit }: {
   function clear() {
     setNote("");
     setAtSec(null);
+    setNoTime(false);
+    setQuote(null);
     setPicked([]);
     setQuery(null);
   }
@@ -363,7 +457,7 @@ function Composer({ placeholder, pinnable = false, onSubmit }: {
     if (!note.trim() || saving) return;
     setSaving(true);
     try {
-      if (await onSubmit(toMentionTokens(note, picked), atSec)) clear();
+      if (await onSubmit(toMentionTokens(note, picked), { atSec: moment, quote: timed ? quote : null })) clear();
     } finally {
       setSaving(false);
     }
@@ -371,6 +465,14 @@ function Composer({ placeholder, pinnable = false, onSubmit }: {
 
   return (
     <form className="nc-composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      {timed && quote && (
+        <div className="nc-draft-quote">
+          <blockquote className="nc-quote">{quote}</blockquote>
+          <button type="button" className="nc-icon" title="Remove quote" aria-label="Remove quote" onClick={() => setQuote(null)}>
+            <XIcon size={12} />
+          </button>
+        </div>
+      )}
       <div className="nc-field">
         <textarea
           ref={area}
@@ -379,7 +481,7 @@ function Composer({ placeholder, pinnable = false, onSubmit }: {
           placeholder={placeholder}
           aria-label={placeholder}
           value={note}
-          onChange={(e) => { setNote(e.target.value); track(e.target); }}
+          onChange={(e) => { onWrite(e.target.value); track(e.target); }}
           onSelect={(e) => track(e.currentTarget)}
           onBlur={() => setQuery(null)}
           onKeyDown={(e) => {
@@ -420,15 +522,29 @@ function Composer({ placeholder, pinnable = false, onSubmit }: {
           ))}
         </div>
       )}
-      {pinnable && (atSec === null ? (
-        <button type="button" className="nc-pin" onMouseDown={(e) => e.preventDefault()} onClick={() => setAtSec(player.time())}>
-          <ClockIcon size={12} />Pin to the current replay time
-        </button>
-      ) : (
-        <button type="button" className="nc-at pinned" title="Unpin" aria-label={`Pinned at ${fmtTimecode(atSec)}; unpin`} onClick={() => setAtSec(null)}>
-          <ClockIcon size={12} />{fmtTimecode(atSec)}<XIcon size={11} />
-        </button>
-      ))}
+      {timed && offered !== null && (
+        <div className="nc-moment">
+          {moment !== null ? (
+            <span className="nc-at pinned" title="This note is about this moment of the call">
+              <ClockIcon size={12} />{fmtTimecode(moment)}
+              <button
+                type="button"
+                className="nc-at-x"
+                title="Make it about the whole call"
+                aria-label={`Remove the time ${fmtTimecode(moment)}`}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => setNoTime(true)}
+              >
+                <XIcon size={10} />
+              </button>
+            </span>
+          ) : (
+            <button type="button" className="nc-time-add" onMouseDown={(e) => e.preventDefault()} onClick={() => setNoTime(false)}>
+              <ClockIcon size={12} />Add time {fmtTimecode(offered)}
+            </button>
+          )}
+        </div>
+      )}
     </form>
   );
 }
