@@ -8,8 +8,10 @@ import getResponseTimeStats from "./get-response-time-stats";
 import getOverview from "./get-overview";
 import listFlags from "./list-flags";
 import listWorkspaces from "./list-workspaces";
+import listTestCases from "./list-test-cases";
+import getTestCase from "./get-test-case";
 
-export { listWorkspaces, searchSessions, searchByMeaning, getSession, getTranscript, getTimeline, getResponseTimeStats, getOverview, listFlags };
+export { listWorkspaces, searchSessions, searchByMeaning, getSession, getTranscript, getTimeline, getResponseTimeStats, getOverview, listFlags, listTestCases, getTestCase };
 
 /** tools/list order (the spec asks for a deterministic order). */
 export const TOOLS: Tool[] = [
@@ -22,4 +24,6 @@ export const TOOLS: Tool[] = [
   getResponseTimeStats,
   getOverview,
   listFlags,
+  listTestCases,
+  getTestCase,
 ];

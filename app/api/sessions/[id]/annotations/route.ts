@@ -31,17 +31,23 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   return threadsResponse(id, r.ws);
 }
 
-/** Start a thread, or reply in one with `threadId`. Mentioned people get an inbox item and an email. */
+/**
+ * Start a thread, or reply in one with `threadId`. A new thread may pin a moment
+ * of the call (`atSec`, seconds from its start). Mentioned people get an inbox item and an email.
+ */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const r = await sessionForApi(id, PERMISSIONS.notesWrite);
   if (isDenied(r)) return r;
 
-  const { note, threadId } = (await req.json().catch(() => ({}))) as { note?: unknown; threadId?: unknown };
+  const { note, threadId, atSec } = (await req.json().catch(() => ({}))) as { note?: unknown; threadId?: unknown; atSec?: unknown };
   const body = typeof note === "string" ? note.trim() : "";
   if (!body) return bad("Write something first.");
   if (body.length > MAX_NOTE) return bad(`Keep it under ${MAX_NOTE} characters.`);
   if (threadId !== undefined && typeof threadId !== "string") return bad("Unknown thread.");
+  const pinned = atSec ?? null;
+  if (pinned !== null && (typeof pinned !== "number" || !Number.isFinite(pinned) || pinned < 0)) return bad("That isn't a time in the call.");
+  if (pinned !== null && threadId !== undefined) return bad("Only a new note can be pinned to a moment.");
 
   // Only people who can open this workspace can be mentioned.
   const mentioned = mentionIds(body);
@@ -53,6 +59,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     workspace_id: r.ws.id,
     parent_id: threadId ?? null,
     note: body,
+    at_sec: pinned,
     author: displayName(r.viewer),
     author_id: r.viewer.id,
   }).select("id").single();

@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { getRequestTimeZone } from "./tz-server";
-import { agentSettingsPath, integrationsSettingsPath, mcpSettingsPath, orgSettingsPath } from "./slug";
+import { agentSettingsPath, integrationsSettingsPath, mcpSettingsPath, orgSettingsPath, testCasesPath } from "./slug";
 export { orgSettingsPath };
 import { LAST_WORKSPACE_COOKIE } from "./shell-cookies";
 export { LAST_WORKSPACE_COOKIE };
@@ -31,6 +31,7 @@ export function workspaceCrumbs(base: string): Crumbs {
     sections: [
       { prefix: "/analytics", label: "Analytics" },
       { prefix: "/functions", label: "Functions" },
+      { prefix: "/test-cases", label: "Test cases" },
     ],
     detail: { pattern: "/sessions/[^/]+", parent: "Sessions" },
   };
@@ -61,6 +62,7 @@ export function workspaceNav(base: string, orgSettings: string): Nav {
       { href: base, label: "Sessions", icon: "sessions", exact: true, also: [`${base}/sessions/`] },
       { href: `${base}/analytics`, label: "Analytics", icon: "analytics" },
       { href: `${base}/functions`, label: "Functions", icon: "functions" },
+      { href: testCasesPath(base), label: "Test cases", icon: "testCases" },
     ],
     footer: [{ href: orgSettings, label: "Settings", icon: "settings" }],
   };

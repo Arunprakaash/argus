@@ -8,6 +8,7 @@ import SessionsTable from "@/components/SessionsTable";
 import type { SessionRow } from "@/lib/data";
 import { useWorkspace } from "./workspace-context";
 import { useTerms } from "./agent-profile-context";
+import SaveViewButton from "./SaveViewButton";
 import DateRangeFilter from "./DateRangeFilter";
 
 const STATUSES = [
@@ -224,6 +225,7 @@ export default function SessionsFilter({
           </div>
 
           <DateRangeFilter defaultPeriod="all" navigate={(href) => startTransition(() => router.push(href))} />
+          <SaveViewButton />
         </div>
       </div>
 

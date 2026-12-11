@@ -48,3 +48,5 @@ export const integrationsSettingsPath = (orgSlug: string, wsSlug?: string) => wo
 /** How Argus reads the workspace's agent, and where its call videos live. */
 export const agentSettingsPath = (orgSlug: string, wsSlug?: string) => workspaceSettingsPath(orgSlug, "agent", wsSlug);
 export const workspacePath = (org: string, ws: string, sub = "") => `/${org}/${ws}${sub}`;
+/** A workspace's test cases, or one of them. */
+export const testCasesPath = (wsPath: string, id?: string) => `${wsPath}/test-cases${id ? `/${id}` : ""}`;

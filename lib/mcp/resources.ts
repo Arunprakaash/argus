@@ -1,3 +1,4 @@
+import { MOMENT_PARAM } from "../moments";
 import { ResourceNotFoundError, ResourceTemplate, type McpServer } from "@modelcontextprotocol/server";
 import { ANALYSIS_KINDS } from "../data";
 import { cap } from "../agent-profile";
@@ -63,6 +64,14 @@ export function glossary(): string {
     "## Agent tools",
     "Each workspace's agent profile names its agent's tools, how they read, and which ones raise a flag. " +
       "get_timeline shows tool calls by those names; list_flags shows the flags they raised.",
+    "",
+    "## Moments",
+    `\`t\` is seconds from the session's start. A session \`url\` with \`?${MOMENT_PARAM}=<seconds>\` opens the replay at that moment; ` +
+      "flags and notes pinned to a moment come with such a link.",
+    "",
+    "## Test cases",
+    "Calls the team saved to check the agent against, each with what the agent should have done (`expected`). " +
+      "The transcript is copied when saved, so a test case outlives its session. list_test_cases finds them; get_test_case reads one.",
     "",
     "## Analysis kinds",
     ...ANALYSIS_KINDS.map((k) => `- \`${k}\``),

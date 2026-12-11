@@ -1,4 +1,7 @@
+import { Suspense } from "react";
 import AppShell from "@/components/AppShell";
+import SavedViews from "@/components/SavedViews";
+import { listSavedViews } from "@/lib/saved-views";
 import { WorkspaceProvider } from "@/components/workspace-context";
 import { requireWorkspace } from "@/lib/tenancy";
 import { getAgentProfile } from "@/lib/settings";
@@ -8,7 +11,7 @@ import { orgSettingsPath, shellPrefs, switcherFor, workspaceCrumbs, workspaceNav
 export default async function WorkspaceLayout({ children, params }: { children: React.ReactNode; params: Promise<{ org: string; workspace: string }> }) {
   const { org, workspace } = await params;
   const [{ viewer, ws, access }, { tz, collapsed }] = await Promise.all([requireWorkspace(org, workspace), shellPrefs()]);
-  const profile = await getAgentProfile(ws.id);
+  const [profile, views] = await Promise.all([getAgentProfile(ws.id), listSavedViews(ws, viewer.id)]);
 
   return (
     <WorkspaceProvider value={ws}>
@@ -22,6 +25,7 @@ export default async function WorkspaceLayout({ children, params }: { children: 
         crumbs={workspaceCrumbs(ws.path)}
         switcher={switcherFor(access)}
         current={{ org: ws.org.slug, workspace: ws.slug }}
+        navExtra={<Suspense><SavedViews views={views} sessionsPath={ws.path} workspaceId={ws.id} /></Suspense>}
       >
         {children}
       </AppShell>

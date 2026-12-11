@@ -17,6 +17,8 @@ export type Note = {
 };
 
 export type NoteThread = Note & {
+  /** The moment in the call the thread is about (seconds from its start), if pinned. */
+  atSec: number | null;
   replies: Note[];
   resolved: { at: string; by: string } | null;
 };
@@ -29,11 +31,12 @@ export type NoteRow = {
   parent_id: string | null;
   resolved_at: string | null;
   resolved_by: string | null;
+  at_sec: number | null;
   created_at: string;
 };
 
 /** Columns a NoteRow needs. */
-export const NOTE_COLUMNS = "id, note, author, author_id, parent_id, resolved_at, resolved_by, created_at";
+export const NOTE_COLUMNS = "id, note, author, author_id, parent_id, resolved_at, resolved_by, at_sec, created_at";
 
 type Person = { name: string | null; email: string; avatarUrl: string | null };
 
@@ -60,6 +63,7 @@ export function toThreads(rows: NoteRow[], people: Map<string, Person>, nameOf: 
       const by = r.resolved_by ? people.get(r.resolved_by) : undefined;
       return {
         ...note(r),
+        atSec: r.at_sec,
         replies: (replies.get(r.id) ?? []).sort(byTime).map(note),
         resolved: r.resolved_at ? { at: r.resolved_at, by: by ? nameOf(by) : "someone" } : null,
       };
