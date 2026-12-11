@@ -15,6 +15,9 @@ import {
 } from "./integration-types";
 
 // Integration and feature settings live per workspace (public.workspace_settings).
+// Their secret fields (keys, webhook URLs) are kept in Vault by the database:
+// upsert_workspace_setting stores them there and read_workspace_setting puts them
+// back, so callers see one plain value.
 
 /** Keys a workspace admin may write through the settings API. */
 export const WORKSPACE_SETTING_KEYS = [
@@ -31,14 +34,9 @@ export const isWorkspaceSettingKey = (k: unknown): k is WorkspaceSettingKey =>
   (WORKSPACE_SETTING_KEYS as readonly unknown[]).includes(k);
 
 async function getSetting<T>(ws: WorkspaceId, key: WorkspaceSettingKey, parse: (v: unknown) => T): Promise<T> {
-  const { data, error } = await db()
-    .from("workspace_settings")
-    .select("value")
-    .eq("workspace_id", ws)
-    .eq("key", key)
-    .maybeSingle();
+  const { data, error } = await db().rpc("read_workspace_setting", { p_workspace: ws, p_key: key });
   if (error) throw new Error(`getSetting(${key}): ${error.message}`);
-  return parse(data?.value);
+  return parse(data ?? undefined);
 }
 
 export async function setWorkspaceSetting(ws: WorkspaceId, key: WorkspaceSettingKey, value: unknown): Promise<void> {

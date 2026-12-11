@@ -292,14 +292,11 @@ type NotifyOn = {
 };
 
 /** A setting of the session's workspace (integrations, LiveKit, semantic search). */
+/** A workspace setting with its secrets (kept in Vault) filled in; null when unset. */
 async function getSetting(workspaceId: string, key: string) {
-  const { data } = await supabase
-    .from("workspace_settings")
-    .select("value")
-    .eq("workspace_id", workspaceId)
-    .eq("key", key)
-    .maybeSingle();
-  return (data?.value ?? null) as Record<string, unknown> | null;
+  const { data, error } = await supabase.rpc("read_workspace_setting", { p_workspace: workspaceId, p_key: key });
+  if (error) throw new Error(`getSetting(${key}): ${error.message}`);
+  return (data ?? null) as Record<string, unknown> | null;
 }
 
 /** "/{org}/{workspace}" for dashboard links. */
