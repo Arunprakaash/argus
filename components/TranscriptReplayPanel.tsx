@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { fmtTimecode, titleCase } from "@/lib/format";
 import { flagTypeFor, toolLabel, type AgentProfile } from "@/lib/agent-profile";
 import { useAgentProfile, useToolLabel, useTerms } from "./agent-profile-context";
@@ -528,7 +528,8 @@ function FlagTimeline({
                 key={n.id}
                 type="button"
                 className="replay-note-marker"
-                style={{ left: `${pctAt(n.atSec)}%` }}
+                // --at slides the tooltip along with the note so it stays inside the track.
+                style={{ left: `${pctAt(n.atSec)}%`, "--at": pctAt(n.atSec) } as CSSProperties}
                 data-tip={`${n.author} · ${fmtTimecode(n.atSec)}\n${n.body}`}
                 aria-label={`Note by ${n.author} at ${fmtTimecode(n.atSec)}: ${n.body}`}
                 onMouseEnter={() => setLit(n.id)}

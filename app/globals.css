@@ -921,7 +921,8 @@ button.nc-chip:hover { background: color-mix(in srgb, var(--primary) 16%, transp
   line-height: 1.4;
   white-space: pre-line;
   text-align: left;
-  transform: translateX(-50%);
+  /* A note at the start of the call opens its tooltip to the right, one at the end to the left. */
+  transform: translateX(calc(var(--at, 50) * -1%));
   pointer-events: none;
 }
 .replay-note-marker:hover::after, .replay-note-marker:focus-visible::after { display: block; }
