@@ -11,7 +11,6 @@ import ToolCallRow from "./ToolCallRow";
 import { usePlayerHandle, usePublishTime } from "./player";
 import { useCan } from "./workspace-context";
 import { PERMISSIONS } from "@/lib/permissions";
-import { ChatIcon } from "./icons";
 import {
   activeKeyAtTime, anchorMs, itemKey, itemStartSec, mergeTranscript, offsetSec,
   type MergedItem, type ToolEventRow, type TurnItem, type TurnRow,
@@ -262,7 +261,6 @@ function ReplayControls({
   duration,
   playbackRate,
   onPlaybackRate,
-  onAddNote,
 }: {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   shellRef: React.RefObject<HTMLDivElement | null>;
@@ -275,7 +273,6 @@ function ReplayControls({
   playbackRate: number;
   onPlaybackRate: (rate: number) => void;
   /** Start a note at the playhead; absent for people who can't write notes. */
-  onAddNote?: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   // Opens upward when the panel would run past the bottom of the window.
@@ -372,17 +369,6 @@ function ReplayControls({
         {fmtTimecode(playbackSec)}{duration > 0 ? ` / ${fmtTimecode(duration)}` : ""}
       </span>
       <div className="replay-controls-spacer" />
-      {onAddNote && (
-        <button
-          type="button"
-          className="replay-add-note"
-          onClick={onAddNote}
-          title={`Add a note at ${fmtTimecode(playbackSec)} (${NOTE_SHORTCUT.toUpperCase()})`}
-        >
-          <ChatIcon size={13} />Note at <span className="replay-add-note-time">{fmtTimecode(playbackSec)}</span>
-          <kbd>{NOTE_SHORTCUT.toUpperCase()}</kbd>
-        </button>
-      )}
       {fsSupported && (
         <button
           type="button"
@@ -774,7 +760,6 @@ export default function TranscriptReplayPanel({
             duration={timelineLen}
             playbackRate={playbackRate}
             onPlaybackRate={setPlaybackRate}
-            onAddNote={canWrite ? noteHere : undefined}
           />
         </div>
         <FlagTimeline

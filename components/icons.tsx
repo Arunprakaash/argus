@@ -70,5 +70,6 @@ export const PencilIcon = (p: P) => <Icon {...p}><path d="M17 3a2.8 2.8 0 0 1 4 
 export const RefreshIcon = (p: P) => <Icon {...p}><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8" /><path d="M21 3v5h-5M3 21v-5h5" /></Icon>;
 export const FilterIcon = (p: P) => <Icon {...p}><path d="M3 5h18l-7 8.5V19l-4 2v-7.5Z" /></Icon>;
 export const ArrowUpIcon = (p: P) => <Icon {...p}><path d="M12 19V5M6 11l6-6 6 6" /></Icon>;
-export const ChatIcon = (p: P) => <Icon {...p}><path d="M4 5h16v11H9l-5 4Z" /></Icon>;
+/** A note: a round speech bubble with its corner at the bottom left. */
+export const CommentIcon = (p: P) => <Icon {...p}><path d="M12 3a9 9 0 1 1 0 18H3v-9a9 9 0 0 1 9-9Z" /></Icon>;
 export const XIcon = (p: P) => <Icon {...p}><path d="M18 6 6 18M6 6l12 12" /></Icon>;

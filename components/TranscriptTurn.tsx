@@ -7,7 +7,7 @@ import type { TurnRow } from "@/lib/transcript-timeline";
 import { useTimeZone } from "./timezone";
 import { useTerms } from "./agent-profile-context";
 import { ResponseChip } from "./ResponseTimePanel";
-import { ChatIcon, CheckIcon, LinkIcon } from "./icons";
+import { CommentIcon, CheckIcon, LinkIcon } from "./icons";
 import { useNoteMoments } from "./note-moments";
 import { useCopy } from "./use-copy";
 import type { Reply } from "@/lib/response-time";
@@ -56,7 +56,7 @@ function NoteBadge({ ids }: { ids: string[] }) {
       onMouseLeave={() => setLit(null)}
       onKeyDown={(e) => e.stopPropagation()}
     >
-      <ChatIcon size={11} />{ids.length}
+      <CommentIcon size={11} />{ids.length}
     </button>
   );
 }
