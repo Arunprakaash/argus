@@ -635,6 +635,8 @@ audio { width: 100%; margin-top: 4px; }
   border: 0; background: transparent; color: var(--text);
   font: inherit; font-size: 13px; line-height: 1.45; resize: none; overflow-y: auto; outline: none;
 }
+/* The box shows focus, not the text area inside it. */
+.nc-input:focus, .nc-input:focus-visible { outline: none; }
 .nc-input::placeholder { color: var(--muted-2); }
 .nc-foot { display: flex; align-items: center; gap: 6px; padding: 4px 5px 5px 8px; }
 .nc-send { display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: var(--primary); color: var(--on-primary); cursor: pointer; }
@@ -880,7 +882,7 @@ button.nc-chip:hover { background: color-mix(in srgb, var(--primary) 16%, transp
 }
 .replay-flag-marker:hover { transform: translate(-50%, -50%) scale(1.15); }
 .replay-flag-marker.vision { background: var(--muted-2); }
-/* Notes about a moment: a pin above the track in the primary colour, so they read apart from flags. */
+/* Notes about a moment: a comment bubble above the track in the primary colour, so they read apart from flags. */
 .replay-note-marker {
   position: absolute;
   top: -12px;
@@ -900,7 +902,6 @@ button.nc-chip:hover { background: color-mix(in srgb, var(--primary) 16%, transp
   border: 2px solid var(--bg);
   border-radius: 50% 50% 50% 0;
   background: var(--primary);
-  transform: rotate(-45deg);
 }
 .replay-note-marker:hover, .replay-note-marker:focus-visible { z-index: 2; }
 .replay-note-marker:hover::before, .replay-note-marker:focus-visible::before { background: var(--primary-hover); }
@@ -920,7 +921,8 @@ button.nc-chip:hover { background: color-mix(in srgb, var(--primary) 16%, transp
   line-height: 1.4;
   white-space: pre-line;
   text-align: left;
-  transform: translateX(-50%);
+  /* A note at the start of the call opens its tooltip to the right, one at the end to the left. */
+  transform: translateX(calc(var(--at, 50) * -1%));
   pointer-events: none;
 }
 .replay-note-marker:hover::after, .replay-note-marker:focus-visible::after { display: block; }
@@ -965,17 +967,13 @@ button.nc-chip:hover { background: color-mix(in srgb, var(--primary) 16%, transp
 .turn.active { background: var(--panel); }
 /* The line a pointed-at note is about. */
 .turn.lit { box-shadow: inset 3px 0 0 var(--primary); }
-/* Same colour as the note pins on the timeline. */
+/* Same colour as the note bubbles on the timeline. */
 .turn-notes { display: inline-flex; align-items: center; gap: 3px; height: 18px; padding: 0 6px; border: 0; border-radius: 9px; background: var(--primary); color: var(--on-primary); font: inherit; font-size: 11px; font-weight: 700; line-height: 1; cursor: pointer; }
 .turn-notes:hover { background: var(--primary-hover); }
 /* Selected transcript words: start a note on them, or copy a link to their moment. */
 .sel-bar { position: fixed; z-index: 60; display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--text); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); transform: translate(-50%, -100%); }
 .sel-bar button { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border: 0; border-radius: 6px; background: none; color: var(--bg); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
 .sel-bar button:hover { background: color-mix(in srgb, var(--bg) 14%, transparent); }
-.replay-add-note { display: inline-flex; align-items: center; gap: 6px; line-height: 1; flex-shrink: 0; height: 28px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
-.replay-add-note:hover { border-color: var(--primary); color: var(--primary); }
-.replay-add-note-time { margin-left: -2px; font-variant-numeric: tabular-nums; }
-.replay-add-note kbd { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border: 1px solid var(--border); border-radius: 3px; font: inherit; font-size: 10.5px; line-height: 1; color: var(--muted-2); }
 /* Tool calls between transcript turns. */
 .tool-row { margin: 3px 0; }
 .tool-row-head { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 14px; border: 0; background: color-mix(in srgb, var(--muted) 13%, transparent); color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: pointer; }

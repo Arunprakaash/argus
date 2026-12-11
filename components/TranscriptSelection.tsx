@@ -6,7 +6,7 @@ import { fmtTimecode } from "@/lib/format";
 import { withMoment } from "@/lib/moments";
 import { NOTE_QUOTE_MAX } from "@/lib/notes";
 import { PERMISSIONS } from "@/lib/permissions";
-import { ChatIcon, CheckIcon, LinkIcon } from "./icons";
+import { CommentIcon, CheckIcon, LinkIcon } from "./icons";
 import { useNoteMoments } from "./note-moments";
 import { useCopy } from "./use-copy";
 import { useCan } from "./workspace-context";
@@ -86,7 +86,7 @@ export default function TranscriptSelection({ container }: { container: RefObjec
     >
       {canWrite && (
         <button type="button" onClick={() => { startNote({ atSec: picked.atSec, quote: picked.quote }); done(); }}>
-          <ChatIcon size={13} />Add note
+          <CommentIcon size={13} />Add note
         </button>
       )}
       <button type="button" onClick={() => copy(`${window.location.origin}${withMoment(pathname, picked.atSec)}`)}>

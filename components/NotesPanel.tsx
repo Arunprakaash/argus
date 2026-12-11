@@ -9,7 +9,7 @@ import { isUuid } from "@/lib/ids";
 import { matchPeople, mentionParts, mentionQuery, toMentionTokens, type Mentionable } from "@/lib/mentions";
 import type { Note, NoteThread } from "@/lib/notes";
 import Avatar from "./Avatar";
-import { ArrowUpIcon, ChatIcon, CheckIcon, ClockIcon, FilterIcon, MoreIcon, UndoIcon, XIcon } from "./icons";
+import { ArrowUpIcon, CommentIcon, CheckIcon, ClockIcon, FilterIcon, MoreIcon, UndoIcon, XIcon } from "./icons";
 import { useNoteMoments } from "./note-moments";
 import { usePlaybackTime, usePlayer } from "./player";
 import { usePopover } from "./use-popover";
@@ -24,7 +24,7 @@ import { useCan } from "./workspace-context";
 //
 // A new note is about a moment of the call when it can be: the box shows the
 // replay's time once it has played and freezes it when you start writing
-// (writing pauses the replay). The replay's "Note at" button and N key, and
+// (writing pauses the replay). The N key on the replay, and
 // selecting words in the transcript, start a note here at that moment (with
 // the words quoted). Notes about a moment are listed in call order, above notes
 // about the whole call, and show up on the replay timeline and their transcript line.
@@ -161,7 +161,7 @@ export default function NotesPanel({ sessionId, initial, viewer, people }: {
 
         {listed.length === 0 ? (
           <p className="nc-empty">
-            <ChatIcon size={15} />
+            <CommentIcon size={15} />
             {filter === "open" && threads.length > 0 ? "All resolved." : FILTERS.find((f) => f.id === filter)!.empty}
           </p>
         ) : (
@@ -382,7 +382,7 @@ function Composer({ placeholder, timed = false, onSubmit }: {
   const offered = atSec ?? playedTo;
   const moment = timed && !noTime ? offered : null;
 
-  // A note started from the replay ("Note at", N) or a transcript selection.
+  // A note started from the replay (N) or a transcript selection.
   const handledDraft = useRef(draft?.seq ?? 0);
   useEffect(() => {
     if (!timed || !draft || draft.seq === handledDraft.current) return;
@@ -394,6 +394,12 @@ function Composer({ placeholder, timed = false, onSubmit }: {
     area.current?.focus();
     area.current?.scrollIntoView({ block: "nearest" });
   }, [timed, draft, player]);
+
+  /** Asked for explicitly, so the time is kept even before the replay has played. */
+  function addTime() {
+    if (atSec === null && playedTo === null) setAtSec(live);
+    setNoTime(false);
+  }
 
   /** Writing pauses the replay and keeps the moment you stopped at. */
   function onWrite(value: string) {
@@ -499,7 +505,7 @@ function Composer({ placeholder, timed = false, onSubmit }: {
             aria-expanded={listOpen}
           />
         <div className="nc-foot">
-          {timed && offered !== null && (moment !== null ? (
+          {timed && live !== null && (moment !== null ? (
             <span className="nc-chip" title="This note is about this moment of the call">
               {fmtTimecode(moment)}
               <button
@@ -517,9 +523,9 @@ function Composer({ placeholder, timed = false, onSubmit }: {
             <button
               type="button"
               className="nc-chip off"
-              title={`Add the replay time (${fmtTimecode(offered)})`}
+              title={`Add the replay time (${fmtTimecode(offered ?? live)})`}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setNoTime(false)}
+              onClick={addTime}
             >
               + Add time
             </button>

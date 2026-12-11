@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { fmtTimecode, titleCase } from "@/lib/format";
 import { flagTypeFor, toolLabel, type AgentProfile } from "@/lib/agent-profile";
 import { useAgentProfile, useToolLabel, useTerms } from "./agent-profile-context";
@@ -11,7 +11,6 @@ import ToolCallRow from "./ToolCallRow";
 import { usePlayerHandle, usePublishTime } from "./player";
 import { useCan } from "./workspace-context";
 import { PERMISSIONS } from "@/lib/permissions";
-import { ChatIcon } from "./icons";
 import {
   activeKeyAtTime, anchorMs, itemKey, itemStartSec, mergeTranscript, offsetSec,
   type MergedItem, type ToolEventRow, type TurnItem, type TurnRow,
@@ -262,7 +261,6 @@ function ReplayControls({
   duration,
   playbackRate,
   onPlaybackRate,
-  onAddNote,
 }: {
   videoRef: React.RefObject<HTMLVideoElement | null>;
   shellRef: React.RefObject<HTMLDivElement | null>;
@@ -275,7 +273,6 @@ function ReplayControls({
   playbackRate: number;
   onPlaybackRate: (rate: number) => void;
   /** Start a note at the playhead; absent for people who can't write notes. */
-  onAddNote?: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
   // Opens upward when the panel would run past the bottom of the window.
@@ -372,17 +369,6 @@ function ReplayControls({
         {fmtTimecode(playbackSec)}{duration > 0 ? ` / ${fmtTimecode(duration)}` : ""}
       </span>
       <div className="replay-controls-spacer" />
-      {onAddNote && (
-        <button
-          type="button"
-          className="replay-add-note"
-          onClick={onAddNote}
-          title={`Add a note at ${fmtTimecode(playbackSec)} (${NOTE_SHORTCUT.toUpperCase()})`}
-        >
-          <ChatIcon size={13} />Note at <span className="replay-add-note-time">{fmtTimecode(playbackSec)}</span>
-          <kbd>{NOTE_SHORTCUT.toUpperCase()}</kbd>
-        </button>
-      )}
       {fsSupported && (
         <button
           type="button"
@@ -542,7 +528,8 @@ function FlagTimeline({
                 key={n.id}
                 type="button"
                 className="replay-note-marker"
-                style={{ left: `${pctAt(n.atSec)}%` }}
+                // --at slides the tooltip along with the note so it stays inside the track.
+                style={{ left: `${pctAt(n.atSec)}%`, "--at": pctAt(n.atSec) } as CSSProperties}
                 data-tip={`${n.author} · ${fmtTimecode(n.atSec)}\n${n.body}`}
                 aria-label={`Note by ${n.author} at ${fmtTimecode(n.atSec)}: ${n.body}`}
                 onMouseEnter={() => setLit(n.id)}
@@ -774,7 +761,6 @@ export default function TranscriptReplayPanel({
             duration={timelineLen}
             playbackRate={playbackRate}
             onPlaybackRate={setPlaybackRate}
-            onAddNote={canWrite ? noteHere : undefined}
           />
         </div>
         <FlagTimeline
