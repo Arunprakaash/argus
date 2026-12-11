@@ -58,6 +58,7 @@ alter table public.sessions add column if not exists alerted_at timestamptz;
 -- A job still waiting in the queue (unread, or failed and due for a retry) will
 -- analyse the session's latest data, so a second one is redundant. A job being
 -- processed right now (vt in the future) may have read older data: queue anew.
+-- (pgmq sets vt from clock_timestamp(), so compare with that, not now().)
 -- A non-silent job is still queued behind a silent one so the session alerts.
 create or replace function public.enqueue_analysis(job jsonb)
 returns bigint language plpgsql security definer
@@ -68,7 +69,7 @@ begin
   select q.msg_id into mid
     from pgmq.q_analysis_jobs q
    where q.message->>'sessionId' = job->>'sessionId'
-     and q.vt <= now()
+     and q.vt <= clock_timestamp()
      and (coalesce((job->>'silent')::boolean, false) or not coalesce((q.message->>'silent')::boolean, false))
    limit 1;
   if mid is not null then
