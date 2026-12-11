@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { PERMISSIONS } from "@/lib/permissions";
 import { isDenied, sessionForApi } from "@/lib/tenancy";
 import { snapshotSession, TEST_CASE_LIMITS } from "@/lib/test-cases";
+import { serverError } from "@/lib/api-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,6 +32,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     .select("id")
     .single();
   if (error?.code === "23505") return bad("This session is already a test case.", 409);
-  if (error) return bad(error.message, 500);
+  if (error) return serverError("POST sessions/[id]/test-case", error);
   return NextResponse.json({ id: data.id });
 }

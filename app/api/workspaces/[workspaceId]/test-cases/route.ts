@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { isUuid } from "@/lib/ids";
 import { PERMISSIONS } from "@/lib/permissions";
 import { can, isDenied, workspaceForApi } from "@/lib/tenancy";
+import { serverError } from "@/lib/api-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ w
   let q = db().from("test_cases").delete().eq("id", id).eq("workspace_id", r.ws.id);
   if (!can(r.ws, PERMISSIONS.workspaceManage)) q = q.eq("created_by", r.viewer.id);
   const { data, error } = await q.select("id");
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return serverError("DELETE workspaces/[workspaceId]/test-cases", error);
   if (!data?.length) return NextResponse.json({ error: "You can only delete test cases you saved." }, { status: 403 });
   return NextResponse.json({ ok: true });
 }

@@ -5,9 +5,10 @@ import { emailMentions, recordMentions } from "@/lib/mention-notify";
 import { mentionIds } from "@/lib/mentions";
 import { displayName } from "@/lib/people";
 import { workspacePeople } from "@/lib/people-db";
-import { NOTE_COLUMNS, type NoteRow } from "@/lib/notes";
+import { NOTE_COLUMNS, NOTE_QUOTE_MAX, type NoteRow } from "@/lib/notes";
 import { PERMISSIONS } from "@/lib/permissions";
 import { can, isDenied, sessionForApi, type WorkspaceAccess } from "@/lib/tenancy";
+import { serverError } from "@/lib/api-errors";
 
 // Session notes as threads. Every change answers with the session's threads,
 // so the panel shows what's stored (including other people's replies).
@@ -20,7 +21,7 @@ const bad = (error: string, status = 400) => NextResponse.json({ error }, { stat
 
 async function threadsResponse(sessionId: string, ws: WorkspaceAccess) {
   const { data, error } = await db().from("annotations").select(NOTE_COLUMNS).eq("session_id", sessionId).eq("workspace_id", ws.id);
-  if (error) return bad(error.message, 500);
+  if (error) return serverError("? sessions/[id]/annotations", error);
   return NextResponse.json({ threads: await loadThreads((data ?? []) as NoteRow[]) });
 }
 
@@ -33,14 +34,17 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
 /**
  * Start a thread, or reply in one with `threadId`. A new thread may pin a moment
- * of the call (`atSec`, seconds from its start). Mentioned people get an inbox item and an email.
+ * of the call (`atSec`, seconds from its start) and quote the transcript words it
+ * is about (`quote`). Mentioned people get an inbox item and an email.
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const r = await sessionForApi(id, PERMISSIONS.notesWrite);
   if (isDenied(r)) return r;
 
-  const { note, threadId, atSec } = (await req.json().catch(() => ({}))) as { note?: unknown; threadId?: unknown; atSec?: unknown };
+  const { note, threadId, atSec, quote } = (await req.json().catch(() => ({}))) as {
+    note?: unknown; threadId?: unknown; atSec?: unknown; quote?: unknown;
+  };
   const body = typeof note === "string" ? note.trim() : "";
   if (!body) return bad("Write something first.");
   if (body.length > MAX_NOTE) return bad(`Keep it under ${MAX_NOTE} characters.`);
@@ -48,6 +52,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const pinned = atSec ?? null;
   if (pinned !== null && (typeof pinned !== "number" || !Number.isFinite(pinned) || pinned < 0)) return bad("That isn't a time in the call.");
   if (pinned !== null && threadId !== undefined) return bad("Only a new note can be pinned to a moment.");
+  if (quote != null && typeof quote !== "string") return bad("That quote isn't text.");
+  const quoted = typeof quote === "string" ? quote.trim().slice(0, NOTE_QUOTE_MAX) || null : null;
+  if (quoted !== null && threadId !== undefined) return bad("Only a new note can quote the transcript.");
 
   // Only people who can open this workspace can be mentioned.
   const mentioned = mentionIds(body);
@@ -60,13 +67,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     parent_id: threadId ?? null,
     note: body,
     at_sec: pinned,
+    quote: quoted,
     author: displayName(r.viewer),
     author_id: r.viewer.id,
   }).select("id").single();
   if (error) {
     if (error.code === "23503") return bad("That thread no longer exists.", 404); // not a note on this session
     if (error.code === "23514") return bad(error.message); // one-level trigger: replying to a reply
-    return bad(error.message, 500);
+    return serverError("POST sessions/[id]/annotations", error, "Couldn't save the note. Try again.");
   }
 
   const noteId = row.id as string;
@@ -92,7 +100,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     .eq("workspace_id", r.ws.id)
     .is("parent_id", null)
     .select("id");
-  if (error) return bad(error.message, 500);
+  if (error) return serverError("PATCH sessions/[id]/annotations", error);
   if (!data?.length) return bad("That thread no longer exists.", 404);
   return threadsResponse(id, r.ws);
 }
@@ -108,7 +116,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   let q = db().from("annotations").delete().eq("id", annotationId).eq("session_id", id).eq("workspace_id", r.ws.id);
   if (!can(r.ws, PERMISSIONS.workspaceManage)) q = q.eq("author_id", r.viewer.id);
   const { data, error } = await q.select("id");
-  if (error) return bad(error.message, 500);
+  if (error) return serverError("DELETE sessions/[id]/annotations", error);
   if (!data?.length) return bad("You can only delete your own notes.", 403);
   return threadsResponse(id, r.ws);
 }

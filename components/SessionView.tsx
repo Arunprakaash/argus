@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { statusBadgeClass, severityClass, fmtDuration, titleCase } from "@/lib/format";
 import { useSetBreadcrumbTail } from "./breadcrumb-context";
 import NotesPanel, { type NoteViewer } from "./NotesPanel";
+import { NoteMomentsProvider } from "./note-moments";
 import type { Mentionable } from "@/lib/mentions";
 import TranscriptReplayPanel from "./TranscriptReplayPanel";
 import { preconnectVideoOrigin } from "@/lib/video-preconnect";
@@ -227,6 +228,7 @@ export default function SessionView({
 
   return (
     <PlayerProvider onReveal={showTranscript}>
+    <NoteMomentsProvider>
     <MomentFromUrl />
     <div className="detail-shell">
       <div className="detail-frame">
@@ -505,11 +507,11 @@ export default function SessionView({
             initial={data.threads ?? []}
             viewer={viewer}
             people={people}
-            canPin={!!interviewVideoUrl}
           />
         </aside>
       </div>
     </div>
+    </NoteMomentsProvider>
     </PlayerProvider>
   );
 }

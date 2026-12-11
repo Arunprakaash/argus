@@ -18,6 +18,67 @@ const STATUSES = [
   { value: "abandoned", label: "Abandoned" },
 ];
 
+// Typing waits this long before searching, so the list and stats don't reload per keystroke.
+const KEYWORD_DEBOUNCE_MS = 300;
+// Semantic search embeds the query (a paid call), so it waits a little longer.
+const SEMANTIC_DEBOUNCE_MS = 500;
+
+const EXAMPLES = [
+  "caller sounded confused",
+  "the agent repeated itself",
+  "sessions where profanity was handled",
+  "calls that ended early",
+  "someone asked to talk to a human",
+  "who asked to reschedule?",
+];
+
+// Typewriter timings for the example queries.
+const TYPE = { startMs: 600, charMs: 48, holdMs: 1800, eraseMs: 28, nextMs: 400 };
+
+/** Cycles example queries in the empty search box. Its own component, so only it re-renders per letter. */
+function ExampleQueries() {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    let phraseIdx = 0;
+    let charIdx = 0;
+    let deleting = false;
+    let timer: ReturnType<typeof setTimeout>;
+
+    function tick() {
+      const phrase = EXAMPLES[phraseIdx];
+      if (!deleting) {
+        charIdx++;
+        setText(phrase.slice(0, charIdx));
+        if (charIdx === phrase.length) {
+          deleting = true;
+          timer = setTimeout(tick, TYPE.holdMs);
+        } else {
+          timer = setTimeout(tick, TYPE.charMs);
+        }
+      } else {
+        charIdx--;
+        setText(phrase.slice(0, charIdx));
+        if (charIdx === 0) {
+          deleting = false;
+          phraseIdx = (phraseIdx + 1) % EXAMPLES.length;
+          timer = setTimeout(tick, TYPE.nextMs);
+        } else {
+          timer = setTimeout(tick, TYPE.eraseMs);
+        }
+      }
+    }
+
+    timer = setTimeout(tick, TYPE.startMs);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <span className="filter-search-ghost">
+      <span style={{ opacity: 0.5 }}>e.g. </span>{text}<span className="filter-search-caret" />
+    </span>
+  );
+}
+
 type SemanticResult = {
   id: string; candidate_name: string | null; agent_name: string | null;
   interview_type: string | null; status: string; duration_sec: number | null;
@@ -55,64 +116,31 @@ export default function SessionsFilter({
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [inputFocused, setInputFocused] = useState(false);
   const [inputValue, setInputValue] = useState(q);
-  const [placeholder, setPlaceholder] = useState("");
+  // The in-flight semantic search; a newer query aborts it so results never arrive out of order.
+  const semanticRef = useRef<AbortController | null>(null);
+  const [nlError, setNlError] = useState<string | null>(null);
 
-  const EXAMPLES = [
-    "caller sounded confused",
-    "the agent repeated itself",
-    "sessions where profanity was handled",
-    "calls that ended early",
-    "someone asked to talk to a human",
-    "who asked to reschedule?",
-  ];
+  useEffect(() => () => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    semanticRef.current?.abort();
+  }, []);
 
-  useEffect(() => {
-    if (!semanticSearchEnabled) return;
-
-    let phraseIdx = 0;
-    let charIdx = 0;
-    let deleting = false;
-    let timer: ReturnType<typeof setTimeout>;
-
-    function tick() {
-      const phrase = EXAMPLES[phraseIdx];
-      if (!deleting) {
-        charIdx++;
-        setPlaceholder(phrase.slice(0, charIdx));
-        if (charIdx === phrase.length) {
-          deleting = true;
-          timer = setTimeout(tick, 1800);
-        } else {
-          timer = setTimeout(tick, 48);
-        }
-      } else {
-        charIdx--;
-        setPlaceholder(phrase.slice(0, charIdx));
-        if (charIdx === 0) {
-          deleting = false;
-          phraseIdx = (phraseIdx + 1) % EXAMPLES.length;
-          timer = setTimeout(tick, 400);
-        } else {
-          timer = setTimeout(tick, 28);
-        }
-      }
-    }
-
-    timer = setTimeout(tick, 600);
-    return () => clearTimeout(timer);
-  }, [semanticSearchEnabled]);
-
+  /** Apply filter changes to the URL. Typing replaces the history entry instead of adding one per search. */
   const push = useCallback(
-    (updates: Record<string, string>) => {
-      const next = new URLSearchParams(params.toString());
+    (updates: Record<string, string>, opts: { replace?: boolean } = {}) => {
+      // The live URL, not the render-time params: a debounced search may fire after another filter changed.
+      const current = window.location.search.replace(/^\?/, "");
+      const next = new URLSearchParams(current);
       for (const [k, v] of Object.entries(updates)) {
         if (!v || v === "all" || v === "") next.delete(k);
         else next.set(k, v);
       }
       next.delete("page");
-      startTransition(() => router.push(`${pathname}?${next.toString()}`));
+      if (next.toString() === current) return;
+      const href = `${pathname}?${next.toString()}`;
+      startTransition(() => (opts.replace ? router.replace(href) : router.push(href)));
     },
-    [params, pathname, router],
+    [pathname, router],
   );
 
   function isNLQuery(val: string): boolean {
@@ -130,43 +158,60 @@ export default function SessionsFilter({
     setInputValue(val);
     if (debounceRef.current) clearTimeout(debounceRef.current);
 
+    semanticRef.current?.abort();
+
     if (!val.trim()) {
       setNlResults(null);
       setNlQuery("");
+      setNlLoading(false);
       setQueryMode(null);
-      push({ q: "" });
+      push({ q: "" }, { replace: true });
       return;
     }
 
     if (semanticSearchEnabled && isNLQuery(val)) {
       setQueryMode("semantic");
-      debounceRef.current = setTimeout(() => runSemanticSearch(val), 500);
+      debounceRef.current = setTimeout(() => runSemanticSearch(val), SEMANTIC_DEBOUNCE_MS);
     } else {
       setQueryMode(semanticSearchEnabled ? "keyword" : null);
       setNlResults(null);
       setNlQuery("");
-      push({ q: val });
+      setNlLoading(false);
+      debounceRef.current = setTimeout(() => push({ q: val.trim() }, { replace: true }), KEYWORD_DEBOUNCE_MS);
     }
   }
 
   async function runSemanticSearch(val: string) {
+    const controller = new AbortController();
+    semanticRef.current = controller;
     setNlLoading(true);
+    setNlError(null);
     setNlQuery(val);
-    push({ q: "" }); // clear ilike filter while showing semantic results
+    push({ q: "" }, { replace: true }); // clear ilike filter while showing semantic results
     try {
       const res = await fetch("/api/sessions/semantic-search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ q: val, workspaceId: ws.id }),
+        signal: controller.signal,
       });
-      const data = await res.json();
+      const data = (await res.json().catch(() => ({}))) as { sessions?: SemanticResult[]; error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Search failed. Try again.");
       setNlResults(data.sessions ?? []);
+    } catch (err) {
+      if (controller.signal.aborted) return; // a newer query took over
+      setNlResults([]);
+      setNlError(err instanceof Error ? err.message : "Search failed. Try again.");
     } finally {
-      setNlLoading(false);
+      if (semanticRef.current === controller) setNlLoading(false);
     }
   }
 
   function clearNl() {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    semanticRef.current?.abort();
+    setNlLoading(false);
+    setNlError(null);
     setNlResults(null);
     setNlQuery("");
     setQueryMode(null);
@@ -193,11 +238,7 @@ export default function SessionsFilter({
               onFocus={() => setInputFocused(true)}
               onBlur={() => setInputFocused(false)}
             />
-            {!inputValue && !inputFocused && semanticSearchEnabled && (
-              <span className="filter-search-ghost">
-                <span style={{ opacity: 0.5 }}>e.g. </span>{placeholder}<span className="filter-search-caret" />
-              </span>
-            )}
+            {!inputValue && !inputFocused && semanticSearchEnabled && <ExampleQueries />}
             {semanticSearchEnabled && queryMode && !nlLoading && (
               <span className="filter-search-mode">{queryMode}</span>
             )}
@@ -240,7 +281,9 @@ export default function SessionsFilter({
             <button onClick={clearNl} className="btn" style={{ fontSize: 11, padding: "2px 8px" }}>Clear</button>
           </div>
           <div className="table-wrap">
-            {nlResults.length === 0
+            {nlError
+              ? <div className="empty" role="alert" style={{ padding: "18px 16px" }}>{nlError}</div>
+              : nlResults.length === 0
               ? <div className="empty" style={{ padding: "18px 16px" }}>No matching sessions found.</div>
               : <table>
                 <thead>

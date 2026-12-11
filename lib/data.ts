@@ -1,4 +1,5 @@
 import { db } from "./db";
+import { PAGE_SIZE } from "./paging";
 import { allRows } from "./db-pages";
 import { buildActivity } from "./response-time";
 import { env } from "./env";
@@ -43,8 +44,6 @@ export type DashboardStats = {
   avgDurationSec: number | null;
   cost: CostSummary;
 };
-
-export const PAGE_SIZE = 9;
 
 export const SESSION_STATUSES = ["active", "completed", "abandoned"] as const;
 export type SessionStatus = (typeof SESSION_STATUSES)[number];

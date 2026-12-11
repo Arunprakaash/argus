@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { callerForWorkspace, isDenied } from "@/lib/api-auth";
 import { db } from "@/lib/db";
 import { PERMISSIONS } from "@/lib/permissions";
+import { serverError } from "@/lib/api-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +29,6 @@ export async function GET(req: Request) {
   if (status) q = q.eq("status", status);
 
   const { data, error } = await q;
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  if (error) return serverError("GET sessions", error);
   return NextResponse.json({ sessions: data });
 }

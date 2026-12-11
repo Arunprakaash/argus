@@ -53,6 +53,13 @@ export async function listOrgMembers(orgId: string): Promise<OrgMember[]> {
     .sort((a, b) => rank[a.role] - rank[b.role] || (a.name ?? a.email).localeCompare(b.name ?? b.email));
 }
 
+/** Every workspace in the org by name, without the session counts. */
+export async function listOrgWorkspaceNames(orgId: string): Promise<{ id: string; name: string }[]> {
+  const { data, error } = await db().from("workspaces").select("id, name").eq("org_id", orgId).order("name");
+  if (error) throw new Error(`listOrgWorkspaceNames: ${error.message}`);
+  return (data ?? []).map((w) => ({ id: w.id as string, name: w.name as string }));
+}
+
 export async function listOrgWorkspaces(orgId: string): Promise<OrgWorkspace[]> {
   const sb = db();
   const { data, error } = await sb.from("workspaces").select("id, slug, name, created_at").eq("org_id", orgId).order("name");

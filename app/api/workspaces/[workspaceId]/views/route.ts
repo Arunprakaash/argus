@@ -4,6 +4,7 @@ import { isUuid } from "@/lib/ids";
 import { PERMISSIONS } from "@/lib/permissions";
 import { VIEW_LIMITS, viewQuery } from "@/lib/saved-views-shape";
 import { can, isDenied, workspaceForApi } from "@/lib/tenancy";
+import { serverError } from "@/lib/api-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,7 +32,7 @@ export async function POST(req: NextRequest, { params }: Ctx) {
     .insert({ workspace_id: r.ws.id, owner_id: r.viewer.id, name, query, shared })
     .select("id")
     .single();
-  if (error) return bad(error.message, 500);
+  if (error) return serverError("POST workspaces/[workspaceId]/views", error);
   return NextResponse.json({ id: data.id });
 }
 
@@ -44,7 +45,7 @@ export async function DELETE(req: NextRequest, { params }: Ctx) {
   if (!isUuid(id)) return bad("id required");
   const mineOrShared = can(r.ws, PERMISSIONS.workspaceManage) ? `owner_id.eq.${r.viewer.id},shared.eq.true` : `owner_id.eq.${r.viewer.id}`;
   const { data, error } = await db().from("saved_views").delete().eq("id", id).eq("workspace_id", r.ws.id).or(mineOrShared).select("id");
-  if (error) return bad(error.message, 500);
+  if (error) return serverError("DELETE workspaces/[workspaceId]/views", error);
   if (!data?.length) return bad("You can only delete your own views.", 403);
   return NextResponse.json({ ok: true });
 }

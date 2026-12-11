@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { statusBadgeClass, fmtDuration, titleCase } from "@/lib/format";
 import type { SessionRow } from "@/lib/data";
-import { PAGE_SIZE } from "@/lib/data";
+import { PAGE_SIZE } from "@/lib/paging";
 import { useWorkspace } from "./workspace-context";
 import { useTerms } from "./agent-profile-context";
 
