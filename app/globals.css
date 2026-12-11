@@ -635,6 +635,8 @@ audio { width: 100%; margin-top: 4px; }
   border: 0; background: transparent; color: var(--text);
   font: inherit; font-size: 13px; line-height: 1.45; resize: none; overflow-y: auto; outline: none;
 }
+/* The box shows focus, not the text area inside it. */
+.nc-input:focus, .nc-input:focus-visible { outline: none; }
 .nc-input::placeholder { color: var(--muted-2); }
 .nc-foot { display: flex; align-items: center; gap: 6px; padding: 4px 5px 5px 8px; }
 .nc-send { display: grid; place-items: center; flex: none; width: 26px; height: 26px; margin-left: auto; padding: 0; border: 0; border-radius: 6px; background: var(--primary); color: var(--on-primary); cursor: pointer; }

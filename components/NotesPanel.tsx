@@ -395,6 +395,12 @@ function Composer({ placeholder, timed = false, onSubmit }: {
     area.current?.scrollIntoView({ block: "nearest" });
   }, [timed, draft, player]);
 
+  /** Asked for explicitly, so the time is kept even before the replay has played. */
+  function addTime() {
+    if (atSec === null && playedTo === null) setAtSec(live);
+    setNoTime(false);
+  }
+
   /** Writing pauses the replay and keeps the moment you stopped at. */
   function onWrite(value: string) {
     if (timed && value.trim() && !note.trim()) {
@@ -499,7 +505,7 @@ function Composer({ placeholder, timed = false, onSubmit }: {
             aria-expanded={listOpen}
           />
         <div className="nc-foot">
-          {timed && offered !== null && (moment !== null ? (
+          {timed && live !== null && (moment !== null ? (
             <span className="nc-chip" title="This note is about this moment of the call">
               {fmtTimecode(moment)}
               <button
@@ -517,9 +523,9 @@ function Composer({ placeholder, timed = false, onSubmit }: {
             <button
               type="button"
               className="nc-chip off"
-              title={`Add the replay time (${fmtTimecode(offered)})`}
+              title={`Add the replay time (${fmtTimecode(offered ?? live)})`}
               onMouseDown={(e) => e.preventDefault()}
-              onClick={() => setNoTime(false)}
+              onClick={addTime}
             >
               + Add time
             </button>
