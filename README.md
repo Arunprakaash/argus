@@ -60,6 +60,16 @@ Everything correlates by **room name**. See the full design in the plan file.
    Then apply `supabase/migrations/0002_schedule_analysis.sql` (fill the placeholders) to
    schedule the drain every minute via pg_cron.
 
+## Tests
+
+```bash
+npm run typecheck
+npm test                                  # web app unit tests (Vitest, *.test.ts next to the code)
+deno test supabase/functions/_shared/     # code shared with the Edge Functions
+```
+
+CI (`.github/workflows/ci.yml`) runs all three on every pull request.
+
 ## Wiring the observer into the agent
 
 In the agent repo, install the SDK (`pip install -e path/to/sdk-python`) and add — this is

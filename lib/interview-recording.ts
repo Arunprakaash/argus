@@ -37,9 +37,14 @@ export function parseS3HttpUrl(url: string, defaultRegion: string): ParsedS3Obje
   return { bucket, key, region };
 }
 
-/** Mint a presigned GET URL for the session's video, with the workspace's own bucket and credentials. */
+/** How the browser should treat the file: play it, or save it as `downloadAs` (quotes and line breaks removed). */
+export function contentDisposition(downloadAs?: string): string {
+  return downloadAs ? `attachment; filename="${downloadAs.replace(/["\\\r\n]/g, "")}"` : "inline";
+}
+
 /**
- * A time-limited link to a session's recording. With `downloadAs`, the link makes
+ * A time-limited link to a session's recording, signed with the workspace's own
+ * bucket credentials. With `downloadAs`, the link makes
  * the browser save the file under that name instead of playing it.
  */
 export async function signInterviewRecording(
@@ -68,9 +73,7 @@ export async function signInterviewRecording(
       Bucket: parsed.bucket,
       Key: parsed.key,
       ResponseContentType: "video/mp4",
-      ResponseContentDisposition: opts.downloadAs
-        ? `attachment; filename="${opts.downloadAs.replace(/["\\\r\n]/g, "")}"`
-        : "inline",
+      ResponseContentDisposition: contentDisposition(opts.downloadAs),
       ResponseCacheControl: `public, max-age=${PRESIGN_EXPIRES_SEC}, immutable`,
     }),
     { expiresIn: PRESIGN_EXPIRES_SEC },

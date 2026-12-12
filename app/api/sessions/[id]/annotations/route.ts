@@ -5,10 +5,10 @@ import { emailMentions, recordMentions } from "@/lib/mention-notify";
 import { mentionIds } from "@/lib/mentions";
 import { displayName } from "@/lib/people";
 import { workspacePeople } from "@/lib/people-db";
-import { NOTE_COLUMNS, NOTE_QUOTE_MAX, type NoteRow } from "@/lib/notes";
+import { NOTE_COLUMNS, parseNewNote, type NoteRow } from "@/lib/notes";
 import { PERMISSIONS } from "@/lib/permissions";
 import { can, isDenied, sessionForApi, type WorkspaceAccess } from "@/lib/tenancy";
-import { serverError } from "@/lib/api-errors";
+import { jsonBody, serverError } from "@/lib/api-errors";
 
 // Session notes as threads. Every change answers with the session's threads,
 // so the panel shows what's stored (including other people's replies).
@@ -16,7 +16,6 @@ import { serverError } from "@/lib/api-errors";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_NOTE = 5000;
 const bad = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
 async function threadsResponse(sessionId: string, ws: WorkspaceAccess) {
@@ -42,19 +41,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const r = await sessionForApi(id, PERMISSIONS.notesWrite);
   if (isDenied(r)) return r;
 
-  const { note, threadId, atSec, quote } = (await req.json().catch(() => ({}))) as {
-    note?: unknown; threadId?: unknown; atSec?: unknown; quote?: unknown;
-  };
-  const body = typeof note === "string" ? note.trim() : "";
-  if (!body) return bad("Write something first.");
-  if (body.length > MAX_NOTE) return bad(`Keep it under ${MAX_NOTE} characters.`);
-  if (threadId !== undefined && typeof threadId !== "string") return bad("Unknown thread.");
-  const pinned = atSec ?? null;
-  if (pinned !== null && (typeof pinned !== "number" || !Number.isFinite(pinned) || pinned < 0)) return bad("That isn't a time in the call.");
-  if (pinned !== null && threadId !== undefined) return bad("Only a new note can be pinned to a moment.");
-  if (quote != null && typeof quote !== "string") return bad("That quote isn't text.");
-  const quoted = typeof quote === "string" ? quote.trim().slice(0, NOTE_QUOTE_MAX) || null : null;
-  if (quoted !== null && threadId !== undefined) return bad("Only a new note can quote the transcript.");
+  const parsed = parseNewNote(await jsonBody(req));
+  if (!parsed.ok) return bad(parsed.error);
+  const { note: body, threadId, atSec, quote } = parsed.value;
 
   // Only people who can open this workspace can be mentioned.
   const mentioned = mentionIds(body);
@@ -64,10 +53,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const { data: row, error } = await db().from("annotations").insert({
     session_id: id,
     workspace_id: r.ws.id,
-    parent_id: threadId ?? null,
+    parent_id: threadId,
     note: body,
-    at_sec: pinned,
-    quote: quoted,
+    at_sec: atSec,
+    quote,
     author: displayName(r.viewer),
     author_id: r.viewer.id,
   }).select("id").single();
