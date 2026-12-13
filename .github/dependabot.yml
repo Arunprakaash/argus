@@ -13,6 +13,12 @@ updates:
     ignore:
       # Installed from SheetJS's own site; npm only has the old 0.18 line.
       - dependency-name: xlsx
+      # Node's types follow the Node major the app runs on (22, as in CI).
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+      # Next's type checking doesn't support TypeScript 7 yet.
+      - dependency-name: typescript
+        versions: [">=7"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
