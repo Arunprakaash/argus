@@ -1,8 +1,9 @@
 import { Suspense } from "react";
-import { getResponseTimeStats } from "@/lib/data";
+import { getResponseTimeStats, getSessionTrends } from "@/lib/data";
 import { getRequestTimeZone } from "@/lib/tz-server";
 import { rangeFilter, type RangeParams } from "@/lib/tz";
 import PerformanceView from "@/components/PerformanceView";
+import SessionTrends from "@/components/SessionTrends";
 import DateRangeFilter from "@/components/DateRangeFilter";
 import { requireWorkspace } from "@/lib/tenancy";
 
@@ -20,7 +21,9 @@ export default async function AnalyticsPage({
   const [{ org, workspace }, sp] = await Promise.all([params, searchParams]);
   const { ws } = await requireWorkspace(org, workspace);
   const tz = await getRequestTimeZone();
-  const stats = await getResponseTimeStats(ws.id, { ...rangeFilter(sp, tz, DEFAULT_PERIOD), tz });
+  const range = { ...rangeFilter(sp, tz, DEFAULT_PERIOD), tz };
+  const [trends, stats] = await Promise.all([getSessionTrends(ws.id, range), getResponseTimeStats(ws.id, range)]);
+  const hasSessions = trends.points.some((p) => p.sessions > 0);
 
   return (
     <div className="content">
@@ -31,6 +34,12 @@ export default async function AnalyticsPage({
         </Suspense>
       </div>
       <p className="sub">How the agent is doing.</p>
+
+      <h2 className="an-h">Sessions</h2>
+
+      {hasSessions
+        ? <SessionTrends trends={trends} />
+        : <div className="empty">No sessions in this period.</div>}
 
       <h2 className="an-h">Response time</h2>
 
