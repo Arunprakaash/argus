@@ -653,27 +653,36 @@ button.nc-chip:hover { background: color-mix(in srgb, var(--primary) 16%, transp
 .nc-chip-x:hover { opacity: 1; background: color-mix(in srgb, var(--primary) 15%, transparent); }
 .nc-body > .nc-chip { margin-right: 6px; vertical-align: 1px; }
 
-/* Transcript + video replay split */
-.detail-content:has(.replay-split) {
+/* Transcript + video replay split. The page stops scrolling and the transcript
+   column scrolls instead, so every box from .detail-content down to the split
+   passes the height on (flex: 1; min-height: 0). Only while the Transcript tab
+   shows: the panel stays mounted, hidden, on the other tabs, which scroll normally. */
+.detail-content:has(.transcript-tab:not([hidden]) .replay-split) {
   overflow: hidden;
   display: flex;
   flex-direction: column;
   min-height: 0;
   padding-bottom: 0;
 }
-.detail-content:has(.replay-split) .detail-inner {
+.detail-content:has(.transcript-tab:not([hidden]) .replay-split) .detail-inner {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   max-width: none;
 }
-.detail-content:has(.replay-split) .tabpanel {
+.detail-content:has(.transcript-tab:not([hidden]) .replay-split) .tabpanel {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
   padding-bottom: 0;
+}
+.detail-content:has(.transcript-tab:not([hidden]) .replay-split) .transcript-tab {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 .replay-split {
   flex: 1;
