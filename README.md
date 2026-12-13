@@ -129,7 +129,7 @@ add `http://localhost:3000/auth/callback` + `https://<deploy>/auth/callback` to 
 allow-list.
 
 Routes: `/login` (Google + magic link), `/auth/callback` (code exchange), `/dashboard`
-(protected by `middleware.ts`). API routes are excluded from the auth middleware — they use
+(protected by `proxy.ts`). API routes are excluded from the auth proxy — they use
 their own keys.
 
 ## API

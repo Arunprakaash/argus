@@ -18,7 +18,7 @@ function workspaceRef(path: string): string | null {
   if (!org || !ws || RESERVED_ORG_SLUGS.has(org) || RESERVED_WORKSPACE_SLUGS.has(ws)) return null;
   return `${org}/${ws}`;
 }
-export async function middleware(req: NextRequest) {
+export async function proxy(req: NextRequest) {
   let res = NextResponse.next({ request: req });
 
   const supabase = createServerClient(
