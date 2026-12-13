@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
 // Server client bound to the request cookies — used in Server Components, route
-// handlers, and middleware to read/refresh the signed-in user's session.
+// handlers, and the proxy to read/refresh the signed-in user's session.
 export async function supabaseServer() {
   const cookieStore = await cookies();
   return createServerClient(
@@ -19,7 +19,7 @@ export async function supabaseServer() {
               cookieStore.set(name, value, options),
             );
           } catch {
-            // Called from a Server Component — safe to ignore; middleware refreshes.
+            // Called from a Server Component — safe to ignore; the proxy refreshes.
           }
         },
       },
