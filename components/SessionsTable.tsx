@@ -43,7 +43,7 @@ export default function SessionsTable({ sessions }: { sessions: SessionRow[] }) 
   return (
     <div>
       <div className="table-wrap">
-        <table>
+        <table className="sessions-table">
           <thead>
             <tr>
               <th>{Person}</th>

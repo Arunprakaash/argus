@@ -183,7 +183,10 @@ a { color: inherit; text-decoration: none; }
 .detail-body { flex: 1; min-height: 0; overflow-y: auto; padding: 22px; }
 
 /* ── Tables ───────────────────────────────────────────────── */
-.table-wrap { border: 1px solid var(--border); overflow: hidden; background: var(--surface); }
+.table-wrap { border: 1px solid var(--border); overflow-x: auto; background: var(--surface); }
+/* Sessions keep each cell on one line; a narrow window scrolls the table sideways. */
+.sessions-table th, .sessions-table td { white-space: nowrap; }
+.sessions-table .issue-chips { flex-wrap: nowrap; }
 table { width: 100%; border-collapse: collapse; }
 thead th {
   text-align: left; font-size: 12px; font-weight: 600; color: var(--muted);
