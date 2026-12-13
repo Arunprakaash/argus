@@ -686,13 +686,18 @@ button.nc-chip:hover { background: color-mix(in srgb, var(--primary) 16%, transp
   gap: 20px;
   align-items: stretch;
 }
+/* The video keeps its size; the flag list below takes the height that's left
+   and scrolls, so the column never runs past the screen. If even that's too
+   little room, the column itself scrolls. */
 .replay-video-col {
-  align-self: start;
-  position: sticky;
-  top: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding-bottom: 16px;
   background: transparent;
-  overflow: visible;
 }
+.replay-video-col > .replay-video-shell { flex: none; }
 .replay-video-label {
   padding: 0 0 8px;
   font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted-2);
@@ -839,6 +844,11 @@ button.nc-chip:hover { background: color-mix(in srgb, var(--primary) 16%, transp
 .replay-menu-item:hover { background: var(--panel-2); }
 .replay-menu-item.active { font-weight: 600; color: var(--primary); }
 .replay-flag-timeline {
+  flex: 1 1 auto;
+  /* room for the track and about two flags before the column scrolls instead */
+  min-height: 150px;
+  display: flex;
+  flex-direction: column;
   margin-top: 16px;
   padding-top: 16px;
   border-top: 1px solid var(--border);
@@ -933,7 +943,8 @@ button.nc-chip:hover { background: color-mix(in srgb, var(--primary) 16%, transp
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 220px;
+  flex: 0 1 auto;
+  min-height: 0;
   overflow-y: auto;
   border: 1px solid var(--border);
   background: var(--bg);
