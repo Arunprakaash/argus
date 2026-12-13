@@ -6,6 +6,10 @@
 -- window column as dashboard_stats. Each point carries counts with their own
 -- denominators (a rate is computed by the caller only where its denominator is
 -- non-zero) and the model usage, which the app prices like dashboard_stats.
+--
+--   missed / coverage_checked       completed sessions with a fixed question never asked
+--   closed_early, talked_over / analysed   sessions with that rule-based flag
+--   flagged, flags                  the other flags (tools, proctoring)
 
 create or replace function public.session_trends(
   p_workspace uuid,
@@ -45,13 +49,18 @@ as $$
     select date_trunc((select u from unit), s.local_at)::date as d,
            s.id, s.status, s.duration_sec, s.metrics,
            c.verdict as completion,
-           i.verdict as issues,
            r.verdict as coverage,
-           (select count(*) from public.flags f where f.session_id = s.id) as flags
+           f.closed_early, f.talked_over, f.other_flags
       from s
       left join public.analyses c on c.session_id = s.id and c.kind = 'completion'       and c.status = 'done'
-      left join public.analyses i on i.session_id = s.id and i.kind = 'issue_detection'  and i.status = 'done'
       left join public.analyses r on r.session_id = s.id and r.kind = 'coverage_recheck' and r.status = 'done'
+      -- the rule-based flags (raised by analyze, see _shared/signals.ts) apart from the rest
+      cross join lateral (
+        select count(*) filter (where type = 'closed_early') as closed_early,
+               count(*) filter (where type = 'talked_over')  as talked_over,
+               count(*) filter (where type not in ('closed_early', 'talked_over')) as other_flags
+          from public.flags where session_id = s.id
+      ) f
   ),
   counts as (
     select d,
@@ -60,14 +69,16 @@ as $$
            count(*) filter (where status = 'abandoned')                                as abandoned,
            count(*) filter (where status in ('completed', 'abandoned'))                as ended,
            count(*) filter (where completion->'cleanlyCompleted' = 'true'::jsonb)        as clean,
-           count(*) filter (where completion is not null)                              as completion_checked,
-           count(*) filter (where jsonb_typeof(issues->'findings') = 'array'
-                              and jsonb_array_length(issues->'findings') > 0)          as with_issues,
-           count(*) filter (where issues is not null)                                  as issues_checked,
-           count(*) filter (where coverage->'agreesWithAgent' = 'false'::jsonb)          as disagree,
-           count(*) filter (where jsonb_typeof(coverage->'agreesWithAgent') = 'boolean') as judged,
-           count(*) filter (where flags > 0)                                           as flagged,
-           coalesce(sum(flags), 0)                                                     as flags,
+           -- analysed: the completion verdict and the rule-based flags are saved by the same run
+           count(*) filter (where completion is not null)                              as analysed,
+           count(*) filter (where status = 'completed'
+                              and jsonb_typeof(coverage->'missing') = 'array'
+                              and jsonb_array_length(coverage->'missing') > 0)         as missed,
+           count(*) filter (where status = 'completed' and coverage is not null)       as coverage_checked,
+           count(*) filter (where completion is not null and closed_early > 0)         as closed_early,
+           count(*) filter (where completion is not null and talked_over > 0)          as talked_over,
+           count(*) filter (where other_flags > 0)                                     as flagged,
+           coalesce(sum(other_flags), 0)                                               as flags,
            avg(duration_sec)                                                           as avg_duration_sec
       from per_session
      group by d
@@ -104,11 +115,11 @@ as $$
                'abandoned',          coalesce(c.abandoned, 0),
                'ended',              coalesce(c.ended, 0),
                'clean',              coalesce(c.clean, 0),
-               'completion_checked', coalesce(c.completion_checked, 0),
-               'with_issues',        coalesce(c.with_issues, 0),
-               'issues_checked',     coalesce(c.issues_checked, 0),
-               'disagree',           coalesce(c.disagree, 0),
-               'judged',             coalesce(c.judged, 0),
+               'analysed',           coalesce(c.analysed, 0),
+               'missed',             coalesce(c.missed, 0),
+               'coverage_checked',   coalesce(c.coverage_checked, 0),
+               'closed_early',       coalesce(c.closed_early, 0),
+               'talked_over',        coalesce(c.talked_over, 0),
                'flagged',            coalesce(c.flagged, 0),
                'flags',              coalesce(c.flags, 0),
                'avg_duration_sec',   c.avg_duration_sec,

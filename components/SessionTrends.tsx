@@ -4,6 +4,8 @@ import { useState, type ReactNode } from "react";
 import { useWidth } from "./use-width";
 import { useChartTip, InfoTip, type TipContent } from "./ChartTip";
 import { fmtUsd } from "@/lib/cost";
+import type { AgentProfile } from "@/lib/agent-profile";
+import { useAgentProfile } from "./agent-profile-context";
 import {
   RATES, bucketLabel, rateOf, rollingRates, rollingWindow, totalCost, totalCounts,
   type RateKey, type TrendBucket, type TrendPoint, type Trends,
@@ -20,18 +22,31 @@ const OUTCOMES: { label: string; color: string; count: (p: TrendPoint) => number
   { label: "Live or error", color: "var(--rt-wait)", count: (p) => Math.max(0, p.sessions - p.completed - p.abandoned) },
 ];
 
-const LINES: { key: RateKey; color: string }[] = [
-  { key: "completion", color: "var(--rt-voice)" },
-  { key: "issues", color: "var(--rt-model)" },
-  { key: "disagree", color: "var(--tl-cand)" },
+/**
+ * The quality lines, all "lower is better". `needs` is the profile setting a
+ * line comes from; `info` is what its tile counts.
+ */
+const LINES: { key: RateKey; color: string; needs: keyof AgentProfile | null; info: string }[] = [
+  { key: "missed", color: "var(--rt-model)", needs: "coverage",
+    info: "Share of completed sessions where the agent never asked one of the fixed questions, per the coverage re-check." },
+  { key: "closedEarly", color: "var(--tr-early)", needs: "completion",
+    info: "Share of analysed sessions where the agent tried to wrap up with something unfinished and its completion check sent it back." },
+  { key: "talkedOver", color: "var(--tr-talk)", needs: null,
+    info: "Share of analysed sessions where the agent started speaking at the same moment as the person and was cut short." },
 ];
+
+/** The lines this workspace's agent can produce. */
+function useLines() {
+  const profile = useAgentProfile();
+  return LINES.filter((l) => !l.needs || !!profile[l.needs]);
+}
 
 /* ── Chart frame: shared scales, grid, axis labels and the hover band ──────── */
 
 const M = { t: 12, r: 16, b: 24, l: 44 };
 /** Surface gap between stacked segments. */
 const GAP = 2;
-/** Room right of the plot for the rate lines' end labels ("12% judge disagrees"). */
+/** Room right of the plot for the rate lines' end labels ("12% missed questions"). */
 const END_LABEL_W = 140;
 /** Axis money: a plain $0 at the baseline. */
 const fmtUsdAxis = (v: number) => (v === 0 ? "$0" : fmtUsd(v));
@@ -187,7 +202,8 @@ function RatesChart({ points, bucket }: { points: TrendPoint[]; bucket: TrendBuc
   const [hover, setHover] = useState<number | null>(null);
   const { ref, frame: f, indexAt } = useFrame(points.length, 1, 220, END_LABEL_W);
   const window = rollingWindow(bucket);
-  const series = LINES.map((l) => ({ ...l, values: rollingRates(points, l.key, window) }));
+  const lines = useLines();
+  const series = lines.map((l) => ({ ...l, values: rollingRates(points, l.key, window) }));
 
   const segments = (values: (number | null)[]) => {
     const out: string[] = [];
@@ -219,7 +235,7 @@ function RatesChart({ points, bucket }: { points: TrendPoint[]; bucket: TrendBuc
   return (
     <div ref={ref} className="tr-chart">
       {f.W > 0 && (
-        <svg width={f.W} height={f.H} role="img" aria-label={`Completion, issue and judge disagreement rates, ${rollingLabel(bucket)}`}>
+        <svg width={f.W} height={f.H} role="img" aria-label={`${lines.map((l) => RATES[l.key].label).join(", ")} rates, ${rollingLabel(bucket)}`}>
           <Axes f={f} ticks={[0, 0.25, 0.5, 0.75, 1]} fmt={pct} points={points} bucket={bucket} />
           {hover != null && <line x1={f.cx(hover)} x2={f.cx(hover)} y1={M.t} y2={M.t + f.ih} stroke="var(--muted-2)" />}
           {series.map((s) => (
@@ -241,7 +257,7 @@ function RatesChart({ points, bucket }: { points: TrendPoint[]; bucket: TrendBuc
                 title: bucketLabel(p.d, bucket, true),
                 rows: series.map((s) => ({ label: RATES[s.key].label, value: pct(s.values[i]), color: s.color })),
                 note: window > 1
-                  ? `Over the ${window} days to here. This day: ${LINES.map((l) => {
+                  ? `Over the ${window} days to here. This day: ${lines.map((l) => {
                       const r = RATES[l.key];
                       return `${r.label.toLowerCase()} ${p[r.whole] ? `${p[r.part]} of ${p[r.whole]}` : "—"}`;
                     }).join(", ")}.`
@@ -301,6 +317,7 @@ function CostChart({ points, bucket }: { points: TrendPoint[]; bucket: TrendBuck
 /* ── The same numbers as a table, for reading exact values ──────────────── */
 
 function TrendTable({ points, bucket, showCost }: { points: TrendPoint[]; bucket: TrendBucket; showCost: boolean }) {
+  const lines = useLines();
   return (
     <details className="tr-table">
       <summary>Show as table</summary>
@@ -311,7 +328,7 @@ function TrendTable({ points, bucket, showCost }: { points: TrendPoint[]; bucket
               <th>{bucket === "week" ? "Week of" : "Day"}</th>
               <th className="num">Sessions</th>
               {OUTCOMES.slice(0, 2).map((o) => <th key={o.label} className="num">{o.label}</th>)}
-              {LINES.map((l) => <th key={l.key} className="num">{RATES[l.key].label}</th>)}
+              {lines.map((l) => <th key={l.key} className="num">{RATES[l.key].label}</th>)}
               <th className="num">Flags</th>
               {showCost && <th className="num">Cost</th>}
             </tr>
@@ -322,7 +339,7 @@ function TrendTable({ points, bucket, showCost }: { points: TrendPoint[]; bucket
                 <td>{bucketLabel(p.d, bucket)}</td>
                 <td className="num">{p.sessions}</td>
                 {OUTCOMES.slice(0, 2).map((o) => <td key={o.label} className="num">{o.count(p)}</td>)}
-                {LINES.map((l) => <td key={l.key} className="num">{pct(rateOf(p, l.key))}</td>)}
+                {lines.map((l) => <td key={l.key} className="num">{pct(rateOf(p, l.key))}</td>)}
                 <td className="num">{p.flags}</td>
                 {showCost && <td className="num">{p.costUsd != null ? fmtUsd(p.costUsd) : "—"}</td>}
               </tr>
@@ -348,6 +365,7 @@ export default function SessionTrends({ trends }: { trends: Trends }) {
   const { points, bucket, costProblem } = trends;
   const t = totalCounts(points);
   const cost = totalCost(points);
+  const lines = useLines();
   const of = (key: RateKey) => {
     const r = RATES[key];
     return t[r.whole] ? `${t[r.part]} of ${t[r.whole]}` : "none checked";
@@ -355,14 +373,13 @@ export default function SessionTrends({ trends }: { trends: Trends }) {
 
   return (
     <>
-      <div className="stats-strip pf-kpis">
+      <div className="stats-strip pf-kpis tr-kpis">
         <Tile label="Sessions" value={t.sessions.toLocaleString()} sub={`${t.flagged} with flags`} />
         <Tile label="Completed" value={pct(rateOf(t, "completion"))} sub={of("completion")}
           info="Share of finished sessions that completed. Sessions still live aren't counted." />
-        <Tile label="With issues" value={pct(rateOf(t, "issues"))} sub={of("issues")}
-          info="Share of analysed sessions where issue detection found a problem." />
-        <Tile label="Judge disagrees" value={pct(rateOf(t, "disagree"))} sub={of("disagree")}
-          info="Share of sessions where the coverage re-check disagreed with the agent's own judge. Only sessions where the agent gave a verdict are counted." />
+        {lines.map((l) => (
+          <Tile key={l.key} label={RATES[l.key].label} value={pct(rateOf(t, l.key))} sub={of(l.key)} info={l.info} />
+        ))}
       </div>
 
       <div className="pf-grid tr-grid">
@@ -386,7 +403,7 @@ export default function SessionTrends({ trends }: { trends: Trends }) {
       <section className="card pf-card">
         <div className="card-h">
           <span>Quality, {rollingLabel(bucket)}</span>
-          <Legend line items={LINES.map((l) => ({ label: RATES[l.key].label, color: l.color }))} />
+          <Legend line items={lines.map((l) => ({ label: RATES[l.key].label, color: l.color }))} />
         </div>
         <div className="card-b"><RatesChart points={points} bucket={bucket} /></div>
       </section>

@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { bucketLabel, countsFromRpc, rate, rateOf, rollingRates, rollingWindow, totalCost, totalCounts, type TrendCounts, type TrendPoint } from "./trends";
 
 const counts = (over: Partial<TrendCounts> = {}): TrendCounts => ({
-  sessions: 0, completed: 0, abandoned: 0, ended: 0, clean: 0, completionChecked: 0,
-  withIssues: 0, issuesChecked: 0, disagree: 0, judged: 0, flagged: 0, flags: 0, ...over,
+  sessions: 0, completed: 0, abandoned: 0, ended: 0, clean: 0, analysed: 0,
+  missed: 0, coverageChecked: 0, closedEarly: 0, talkedOver: 0, flagged: 0, flags: 0, ...over,
 });
 const point = (d: string, over: Partial<TrendPoint> = {}): TrendPoint => ({
   d, avgDurationSec: null, costUsd: 0, ...counts(), ...over,
@@ -16,13 +16,14 @@ describe("rate", () => {
 
 describe("rateOf", () => {
   it("divides each rate by its own denominator", () => {
-    const c = counts({ sessions: 10, completed: 6, ended: 8, withIssues: 1, issuesChecked: 5, disagree: 1, judged: 2 });
+    const c = counts({ sessions: 10, completed: 6, ended: 8, analysed: 8, missed: 3, coverageChecked: 6, closedEarly: 2, talkedOver: 1 });
     expect(rateOf(c, "completion")).toBe(0.75); // live sessions aren't in `ended`
-    expect(rateOf(c, "issues")).toBe(0.2);
-    expect(rateOf(c, "disagree")).toBe(0.5);
+    expect(rateOf(c, "missed")).toBe(0.5); // of completed sessions the re-check ran on
+    expect(rateOf(c, "closedEarly")).toBe(0.25);
+    expect(rateOf(c, "talkedOver")).toBe(0.125);
   });
   it("leaves a gap where no session had the check", () => {
-    expect(rateOf(counts({ sessions: 3 }), "disagree")).toBeNull();
+    expect(rateOf(counts({ sessions: 3 }), "missed")).toBeNull();
   });
 });
 
@@ -40,7 +41,7 @@ describe("rollingRates", () => {
     expect(rollingRates(days, "completion", 1)).toEqual([1, 0, null, 1]);
   });
   it("is a gap until something was measured", () => {
-    expect(rollingRates([counts(), counts({ disagree: 1, judged: 2 })], "disagree", 7)).toEqual([null, 0.5]);
+    expect(rollingRates([counts(), counts({ talkedOver: 1, analysed: 2 })], "talkedOver", 7)).toEqual([null, 0.5]);
   });
   it("rolls days but not weeks", () => {
     expect(rollingWindow("day")).toBeGreaterThan(1);
@@ -78,12 +79,12 @@ describe("bucketLabel", () => {
 describe("countsFromRpc", () => {
   it("reads Postgres counts, which may arrive as strings", () => {
     const c = countsFromRpc({
-      d: "2026-12-13", sessions: "4", completed: 3, abandoned: "1", ended: 4, clean: 2, completion_checked: 4,
-      with_issues: 1, issues_checked: 3, disagree: 0, judged: 2, flagged: 1, flags: "5", avg_duration_sec: null,
+      d: "2026-12-13", sessions: "4", completed: 3, abandoned: "1", ended: 4, clean: 2, analysed: 4,
+      missed: 1, coverage_checked: "3", closed_early: 0, talked_over: 2, flagged: 1, flags: "5", avg_duration_sec: null,
     });
     expect(c).toEqual(counts({
-      sessions: 4, completed: 3, abandoned: 1, ended: 4, clean: 2, completionChecked: 4,
-      withIssues: 1, issuesChecked: 3, judged: 2, flagged: 1, flags: 5,
+      sessions: 4, completed: 3, abandoned: 1, ended: 4, clean: 2, analysed: 4,
+      missed: 1, coverageChecked: 3, talkedOver: 2, flagged: 1, flags: 5,
     }));
   });
 });

@@ -13,13 +13,17 @@ export type TrendCounts = {
   ended: number;
   /** Ended cleanly, per the completion analysis. */
   clean: number;
-  completionChecked: number;
-  withIssues: number;
-  issuesChecked: number;
-  /** The coverage re-check disagreed with the agent's own judge. */
-  disagree: number;
-  /** Sessions where the re-check could compare with the agent's judge. */
-  judged: number;
+  /** Sessions analysed: the denominator for the rule-based flags. */
+  analysed: number;
+  /** Completed sessions where a fixed question was never asked. */
+  missed: number;
+  /** Completed sessions the coverage re-check ran on. */
+  coverageChecked: number;
+  /** Sessions where the agent tried to close early at least once. */
+  closedEarly: number;
+  /** Sessions where the agent talked over the person at least once. */
+  talkedOver: number;
+  /** Sessions with other flags (tool flags, proctoring), and how many. */
   flagged: number;
   flags: number;
 };
@@ -45,8 +49,9 @@ export const rate = (part: number, whole: number): number | null => (whole > 0 ?
 /** The rates each chart and tile shows, with what they divide by. */
 export const RATES = {
   completion: { label: "Completed", part: "completed", whole: "ended" },
-  issues: { label: "With issues", part: "withIssues", whole: "issuesChecked" },
-  disagree: { label: "Judge disagrees", part: "disagree", whole: "judged" },
+  missed: { label: "Missed questions", part: "missed", whole: "coverageChecked" },
+  closedEarly: { label: "Closed early", part: "closedEarly", whole: "analysed" },
+  talkedOver: { label: "Talked over", part: "talkedOver", whole: "analysed" },
 } as const satisfies Record<string, { label: string; part: keyof TrendCounts; whole: keyof TrendCounts }>;
 
 export type RateKey = keyof typeof RATES;
@@ -70,8 +75,8 @@ export function rollingRates(points: TrendCounts[], key: RateKey, window: number
 }
 
 const COUNT_KEYS = [
-  "sessions", "completed", "abandoned", "ended", "clean", "completionChecked",
-  "withIssues", "issuesChecked", "disagree", "judged", "flagged", "flags",
+  "sessions", "completed", "abandoned", "ended", "clean", "analysed",
+  "missed", "coverageChecked", "closedEarly", "talkedOver", "flagged", "flags",
 ] as const satisfies readonly (keyof TrendCounts)[];
 
 /** The whole window's counts, summed from its buckets so the tiles agree with the charts. */
@@ -107,9 +112,9 @@ export function bucketLabel(d: string, bucket: TrendBucket, long = false): strin
 export type TrendRpcPoint = {
   d: string;
   sessions: number | string; completed: number | string; abandoned: number | string; ended: number | string;
-  clean: number | string; completion_checked: number | string;
-  with_issues: number | string; issues_checked: number | string;
-  disagree: number | string; judged: number | string;
+  clean: number | string; analysed: number | string;
+  missed: number | string; coverage_checked: number | string;
+  closed_early: number | string; talked_over: number | string;
   flagged: number | string; flags: number | string;
   avg_duration_sec: number | string | null;
 };
@@ -123,11 +128,11 @@ export function countsFromRpc(p: TrendRpcPoint): TrendCounts {
     abandoned: n(p.abandoned),
     ended: n(p.ended),
     clean: n(p.clean),
-    completionChecked: n(p.completion_checked),
-    withIssues: n(p.with_issues),
-    issuesChecked: n(p.issues_checked),
-    disagree: n(p.disagree),
-    judged: n(p.judged),
+    analysed: n(p.analysed),
+    missed: n(p.missed),
+    coverageChecked: n(p.coverage_checked),
+    closedEarly: n(p.closed_early),
+    talkedOver: n(p.talked_over),
     flagged: n(p.flagged),
     flags: n(p.flags),
   };
