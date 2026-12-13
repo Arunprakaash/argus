@@ -1510,8 +1510,7 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--focus
 .fn-check-n { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 650; }
 .fn-check-n svg { color: var(--muted); }
 .fn-rate { font-size: 13px; font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; cursor: help; }
-.fn-check-e { font-size: 12px; color: var(--danger-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fn-check-e .mono { font-size: 11px; }
+.fn-check-e { font-size: 12px; line-height: 1.5; color: var(--danger-ink); }
 
 .up-sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex-shrink: 0; background: var(--up-none); }
 .up-sw.ok { background: var(--success); } .up-sw.warn { background: var(--warning); } .up-sw.bad { background: var(--danger); }
