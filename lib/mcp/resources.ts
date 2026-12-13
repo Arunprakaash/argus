@@ -68,8 +68,8 @@ export function glossary(): string {
     "## Behaviour flags",
     "Raised by rules from what the agent did, no AI judgement; list_flags returns them with the tool flags.",
     "- `closed_early`: the agent called its completion tool with something unfinished and was sent back. `data.output` is the tool's reply.",
-    "- `talked_over`: the agent spoke over the person. `data.kind` is `overlap` (they were mid-sentence) or `cut_in` " +
-      "(the agent spoke into their pause and was cut short as they carried on); `data.agent_said` is what it said.",
+    "- `talked_over`: the agent started speaking at the same moment as the person and was cut short as they carried on. " +
+      "`data.agent_said` and `data.person_said` are what each said.",
     "",
     "## Moments",
     `\`t\` is seconds from the session's start. A session \`url\` with \`?${MOMENT_PARAM}=<seconds>\` opens the replay at that moment; ` +

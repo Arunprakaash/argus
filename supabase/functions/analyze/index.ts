@@ -118,12 +118,11 @@ async function runCoverageRecheck(profile: AgentProfile, fixedQuestions: string[
   return { missing };
 }
 
-/** A turn's speaking window from its LiveKit metrics; null when it has none. */
+/** When a turn started, from its LiveKit metrics; null when it has none. */
 function spokenTurn(t: Turn): SpokenTurn | null {
   const from = Number(t.metrics?.started_speaking_at);
-  const to = Number(t.metrics?.stopped_speaking_at);
-  if (!t.item_id || (t.role !== "user" && t.role !== "assistant") || !(from > 0) || !(to >= from)) return null;
-  return { key: t.item_id, role: t.role, from, to, interrupted: t.interrupted };
+  if (!t.item_id || (t.role !== "user" && t.role !== "assistant") || !(from > 0)) return null;
+  return { key: t.item_id, role: t.role, from, interrupted: t.interrupted };
 }
 
 /** The rule-based flags (see _shared/signals.ts), as flag rows. */
@@ -135,7 +134,7 @@ function signalFlags(profile: AgentProfile, sessionId: string, ws: string, turns
     ...closedEarlyCalls(profile, toolCalls(events)).map((c) =>
       row(SIGNAL_FLAGS.closedEarly, c.key, c.ts, { output: c.output ?? null })),
     ...talkOvers(turns.flatMap((t) => spokenTurn(t) ?? [])).map((o) =>
-      row(SIGNAL_FLAGS.talkedOver, o.key, new Date(o.at * 1000).toISOString(), { kind: o.kind, agent_said: said.get(o.key) ?? "" })),
+      row(SIGNAL_FLAGS.talkedOver, o.key, new Date(o.at * 1000).toISOString(), { agent_said: said.get(o.key) ?? "", person_said: said.get(o.personKey) ?? "" })),
   ];
 }
 

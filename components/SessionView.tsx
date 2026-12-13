@@ -5,6 +5,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { statusBadgeClass, fmtDuration, fmtTimecode, titleCase } from "@/lib/format";
 import { SIGNAL_FLAGS } from "@/lib/signals";
+import { cap } from "@/lib/agent-profile";
 import { useSetBreadcrumbTail } from "./breadcrumb-context";
 import NotesPanel, { type NoteViewer } from "./NotesPanel";
 import { NoteMomentsProvider } from "./note-moments";
@@ -369,13 +370,9 @@ export default function SessionView({
                       <div className="row">
                         <span className="badge">{titleCase(f.type)}</span>
                         <span className="muted mono">{fmtTimecode(secondsIn(f.ts))}</span>
-                        {f.data?.kind && (
-                          <span className="muted">
-                            {f.data.kind === "overlap" ? `while the ${person} was speaking` : `in the ${person}'s pause, then cut short`}
-                          </span>
-                        )}
                       </div>
-                      {f.data?.agent_said && <div className="ev">{f.data.agent_said}</div>}
+                      {f.data?.agent_said && <div className="ev"><span className="muted">{cap(agent)}:</span> {f.data.agent_said}</div>}
+                      {f.data?.person_said && <div className="ev"><span className="muted">{Person}:</span> {f.data.person_said}</div>}
                     </div>
                   ))}
               </div>

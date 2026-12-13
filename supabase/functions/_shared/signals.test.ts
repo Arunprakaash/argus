@@ -22,29 +22,29 @@ Deno.test("closed early: nothing for a profile without a completion tool", () =>
   assertEquals(closedEarlyCalls(PRESETS.generic, [{ name: "complete_interview", output: NOT_ASKED }]), []);
 });
 
-const turn = (key: string, role: SpokenTurn["role"], from: number, to: number, interrupted = false): SpokenTurn => ({ key, role, from, to, interrupted });
+const turn = (key: string, role: SpokenTurn["role"], from: number, interrupted = false): SpokenTurn => ({ key, role, from, interrupted });
 
 Deno.test("talk-over: the agent jumps into a pause and the person carries on (a real Sia session)", () => {
   // "Okay. So first," … 1.8 s … Sia: "Could you please continue with your" — the candidate resumes 0.4 s in.
-  const turns = [turn("u1", "user", 1131.7, 1132.5), turn("a1", "assistant", 1135.3, 1137.5, true), turn("u2", "user", 1135.7, 1139.1)];
-  assertEquals(talkOvers(turns), [{ key: "a1", at: 1135.3, kind: "cut_in" }]);
+  const turns = [turn("u1", "user", 1131.7), turn("a1", "assistant", 1135.3, true), turn("u2", "user", 1135.7)];
+  assertEquals(talkOvers(turns), [{ key: "a1", personKey: "u2", at: 1135.3 }]);
 });
 
-Deno.test("talk-over: the agent starts while the person is mid-sentence", () => {
-  const turns = [turn("u1", "user", 10, 20), turn("a1", "assistant", 15, 18)];
-  assertEquals(talkOvers(turns), [{ key: "a1", at: 15, kind: "overlap" }]);
+Deno.test("talk-over: the person had just started when the agent spoke over them", () => {
+  const turns = [turn("u1", "user", 14.6), turn("a1", "assistant", 15, true)];
+  assertEquals(talkOvers(turns), [{ key: "a1", personKey: "u1", at: 15 }]);
 });
 
-Deno.test("talk-over: not flagged for normal turn-taking or a deliberate interruption", () => {
+Deno.test("talk-over: not flagged for normal turn-taking, a deliberate interruption or an agent that kept going", () => {
   const turns = [
-    turn("u1", "user", 0, 5),
-    turn("a1", "assistant", 6.5, 12),
+    turn("u1", "user", 0),
+    turn("a1", "assistant", 6.5),
     // the person interrupts 3 s into the agent's turn to answer early
-    turn("a2", "assistant", 20, 30, true),
-    turn("u2", "user", 23, 40),
-    // a trailing sound barely past the agent's start
-    turn("u3", "user", 41, 50.1),
-    turn("a3", "assistant", 50, 55),
+    turn("a2", "assistant", 20, true),
+    turn("u2", "user", 23),
+    // speech at the same moment, but the agent wasn't cut short (e.g. its greeting over a "yes")
+    turn("u3", "user", 49.6),
+    turn("a3", "assistant", 50),
   ];
   assertEquals(talkOvers(turns), []);
 });

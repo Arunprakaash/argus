@@ -116,8 +116,8 @@ they mean. No wiring into the agent's own tools.
 **What analysis checks:** whether the session completed (rule-based, from the completion
 tool), whether every fixed question was asked (an AI pass over what the agent said, one
 question at a time), and two rule-based flags: `closed_early` (the completion tool sent the
-agent back) and `talked_over` (the agent spoke over the person, from LiveKit's speaking
-times). See `supabase/functions/_shared/signals.ts`.
+agent back) and `talked_over` (the agent started speaking with the person and was cut
+short, from LiveKit's speaking times). See `supabase/functions/_shared/signals.ts`.
 
 ## Auth (dashboard sign-in)
 

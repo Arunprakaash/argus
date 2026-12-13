@@ -4,9 +4,8 @@
 //
 //   closed_early  the completion tool sent the agent back: it tried to close
 //                 with something unfinished (a question left, the wrap-up).
-//   talked_over   the agent started speaking while the person was still
-//                 talking, or jumped into their pause and was cut short as
-//                 they carried on.
+//   talked_over   the agent started speaking at the same moment as the
+//                 person and was cut short as they carried on.
 //
 // Shared by the analyze Edge Function and the app, so it must stay
 // dependency-free and valid in both Node and Deno.
@@ -22,37 +21,35 @@ export function closedEarlyCalls<C extends { name: string; output: unknown }>(p:
 }
 
 /** One spoken turn, times in epoch seconds. */
-export type SpokenTurn = { key: string; role: "user" | "assistant"; from: number; to: number; interrupted: boolean };
+export type SpokenTurn = { key: string; role: "user" | "assistant"; from: number; interrupted: boolean };
 
 export type TalkOver = {
   /** The agent turn's key. */
   key: string;
+  /** The person's turn the agent talked over. */
+  personKey: string;
   /** When the agent started speaking (epoch seconds). */
   at: number;
-  /** overlap: the person was mid-sentence; cut_in: they had paused and carried on. */
-  kind: "overlap" | "cut_in";
 };
 
 export const TALK_OVER_RULES = {
-  /** The person kept speaking at least this long after the agent started. */
-  minOverlapSec: 0.3,
-  /** An interrupted agent turn counts as a cut-in when the person resumed within this many seconds of it. */
-  resumeWithinSec: 1,
+  /** The person started speaking within this many seconds of the agent starting, either side. */
+  withinSec: 1,
 };
 
 /**
- * Agent turns that talked over the person. A person deliberately interrupting
- * the agent a few seconds into its turn is not flagged: they started after it
- * and outside the resume window.
+ * Agent turns that talked over the person: the agent started speaking within a
+ * moment of the person (just before or after them) and was cut short as they
+ * carried on. Only start times are compared, and only interrupted agent turns
+ * count: LiveKit's end-of-speech times for the person often run long, so
+ * "still speaking when the agent started" would flag ordinary turn-taking.
+ * A person interrupting the agent a few seconds into its turn is not flagged.
  */
 export function talkOvers(turns: SpokenTurn[], rules = TALK_OVER_RULES): TalkOver[] {
   const person = turns.filter((t) => t.role === "user");
-  const out: TalkOver[] = [];
-  for (const a of turns) {
-    if (a.role !== "assistant") continue;
-    const overlap = person.some((u) => u.from < a.from && u.to - a.from >= rules.minOverlapSec);
-    const cutIn = a.interrupted && person.some((u) => u.from >= a.from && u.from - a.from <= rules.resumeWithinSec);
-    if (overlap || cutIn) out.push({ key: a.key, at: a.from, kind: overlap ? "overlap" : "cut_in" });
-  }
-  return out;
+  return turns.flatMap((a) => {
+    if (a.role !== "assistant" || !a.interrupted) return [];
+    const u = person.find((u) => Math.abs(u.from - a.from) <= rules.withinSec);
+    return u ? [{ key: a.key, personKey: u.key, at: a.from }] : [];
+  });
 }
