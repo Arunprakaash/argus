@@ -6,6 +6,7 @@ import { mentionIds } from "@/lib/mentions";
 import { displayName } from "@/lib/people";
 import { workspacePeople } from "@/lib/people-db";
 import { NOTE_COLUMNS, parseNewNote, type NoteRow } from "@/lib/notes";
+import { insertNote } from "@/lib/notes-write";
 import { PERMISSIONS } from "@/lib/permissions";
 import { can, isDenied, sessionForApi, type WorkspaceAccess } from "@/lib/tenancy";
 import { jsonBody, serverError } from "@/lib/api-errors";
@@ -43,30 +44,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const parsed = parseNewNote(await jsonBody(req));
   if (!parsed.ok) return bad(parsed.error);
-  const { note: body, threadId, atSec, quote } = parsed.value;
+  const body = parsed.value.note;
 
   // Only people who can open this workspace can be mentioned.
   const mentioned = mentionIds(body);
   const people = mentioned.length ? await workspacePeople(r.ws) : new Map();
   const notify = mentioned.filter((uid) => people.has(uid));
 
-  const { data: row, error } = await db().from("annotations").insert({
-    session_id: id,
-    workspace_id: r.ws.id,
-    parent_id: threadId,
-    note: body,
-    at_sec: atSec,
-    quote,
-    author: displayName(r.viewer),
-    author_id: r.viewer.id,
-  }).select("id").single();
-  if (error) {
-    if (error.code === "23503") return bad("That thread no longer exists.", 404); // not a note on this session
-    if (error.code === "23514") return bad(error.message); // one-level trigger: replying to a reply
-    return serverError("POST sessions/[id]/annotations", error, "Couldn't save the note. Try again.");
-  }
+  const saved = await insertNote(id, r.ws.id, { id: r.viewer.id, name: displayName(r.viewer) }, parsed.value);
+  if (!saved.ok) return bad(saved.error, saved.status);
 
-  const noteId = row.id as string;
+  const noteId = saved.id;
   const userIds = await recordMentions({ id: noteId, workspaceId: r.ws.id, authorId: r.viewer.id }, notify);
   after(() => emailMentions({ userIds, people, actor: displayName(r.viewer), body, sessionId: id, noteId, ws: r.ws }));
   return threadsResponse(id, r.ws);

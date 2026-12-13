@@ -10,8 +10,9 @@ import listFlags from "./list-flags";
 import listWorkspaces from "./list-workspaces";
 import listTestCases from "./list-test-cases";
 import getTestCase from "./get-test-case";
+import addNote from "./add-note";
 
-export { listWorkspaces, searchSessions, searchByMeaning, getSession, getTranscript, getTimeline, getResponseTimeStats, getOverview, listFlags, listTestCases, getTestCase };
+export { listWorkspaces, searchSessions, searchByMeaning, getSession, getTranscript, getTimeline, getResponseTimeStats, getOverview, listFlags, listTestCases, getTestCase, addNote };
 
 /** tools/list order (the spec asks for a deterministic order). */
 export const TOOLS: Tool[] = [
@@ -26,4 +27,5 @@ export const TOOLS: Tool[] = [
   listFlags,
   listTestCases,
   getTestCase,
+  addNote,
 ];

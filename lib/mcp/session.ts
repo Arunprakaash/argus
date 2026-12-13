@@ -45,6 +45,7 @@ export const SessionSummary = z.object({
   }),
   tools: z.array(z.object({ label: z.string(), count: z.number().int() })),
   notes: z.array(z.object({
+    id: z.string().describe("Thread id; pass as reply_to to add_note to reply"),
     author: z.string().nullable(),
     note: z.string(),
     created_at: z.string(),
@@ -95,6 +96,7 @@ export function toSessionSummary(ws: McpWorkspace, d: SessionDetail): SessionSum
     response_time: replyStats(d.activity.replies),
     tools: [...toolCounts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count),
     notes: d.threads.map((t) => ({
+      id: t.id,
       author: t.author.name,
       note: clip(noteText(t), 1000),
       created_at: t.createdAt,

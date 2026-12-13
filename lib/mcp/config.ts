@@ -43,6 +43,8 @@ export const mcpConfig = {
 
   /** Window for the per-app activity shown on the MCP page. */
   activityDays: intEnv("MCP_ACTIVITY_DAYS", 30),
+  /** Recent calls listed under each connected app. */
+  activityShown: intEnv("MCP_ACTIVITY_SHOWN", 20),
 
   cache: {
     listsMs: intEnv("MCP_LIST_TTL_MS", 3_600_000),
