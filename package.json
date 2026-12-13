@@ -2,6 +2,9 @@
   "name": "argus",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": "22.x"
+  },
   "description": "Standalone observability/QA dashboard backend for the LiveKit interview agent.",
   "scripts": {
     "dev": "next dev",
@@ -20,7 +23,7 @@
     "jose": "^6.3.1",
     "livekit-server-sdk": "^2.20.2",
     "next": "^16.5.1",
-    "openai": "^6.45.0",
+    "openai": "^7.74.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
