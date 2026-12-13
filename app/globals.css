@@ -1491,19 +1491,7 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--focus
 
 .mcp-apps { display: flex; flex-direction: column; }
 .mcp-empty { padding: 16px; font-size: 13px; color: var(--muted); }
-.mcp-app { padding: 12px 16px; }
-.mcp-app-row { display: flex; align-items: center; gap: 10px; }
-.mcp-app-more { gap: 4px; }
-.mcp-app-more svg { transition: transform .12s; }
-.mcp-app-more[aria-expanded="true"] svg { transform: rotate(180deg); }
-.mcp-calls { list-style: none; margin: 10px 0 0; padding: 4px 0 0; border-top: 1px dashed var(--border); max-height: 320px; overflow-y: auto; }
-.mcp-call { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; align-items: baseline; gap: 10px; padding: 5px 0; font-size: 12px; }
-.mcp-call-tool { font-family: var(--mono); font-weight: 600; white-space: nowrap; }
-.mcp-call-on { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mcp-call-on a { color: inherit; }
-.mcp-call-on a:hover { color: var(--text); }
-.mcp-call-meta { color: var(--muted-2); white-space: nowrap; }
-.mcp-call-meta b { font-weight: 600; color: var(--danger-ink); }
+.mcp-app { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
 .mcp-app + .mcp-app { border-top: 1px solid var(--border); }
 .mcp-app-av { width: 28px; height: 28px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; background: var(--panel-2); border: 1px solid var(--border); font-size: 13px; font-weight: 700; }
 .mcp-app-t { flex: 1; min-width: 0; }
