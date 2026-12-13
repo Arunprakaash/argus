@@ -11,7 +11,7 @@ export default defineTool({
   name: "get_overview",
   title: "Volume, outcomes and cost",
   description:
-    "Session counts by outcome (completed, abandoned, active, with issues), average length, and each model's usage " +
+    "Session counts by outcome (completed, abandoned, active, completed with missed questions), average length, and each model's usage " +
     "with its cost at LiveKit's published prices for the configured plan, for a period. A model with no published price has cost_usd null " +
     "and is left out of the total.",
   permission: PERMISSIONS.sessionsRead,
@@ -23,7 +23,7 @@ export default defineTool({
     completed: z.number().int(),
     abandoned: z.number().int(),
     active: z.number().int(),
-    with_issues: z.number().int(),
+    missed_questions: z.number().int().describe("Completed sessions where the coverage re-check found fixed questions never asked"),
     avg_duration_sec: z.number().nullable(),
     cost_usd: z.number().nullable().describe("Total at LiveKit's published prices; null when prices or the plan are unavailable"),
     plan: z.string().nullable().describe("LiveKit plan the prices are for"),
@@ -47,13 +47,13 @@ export default defineTool({
       ? `Cost ${fmtUsd(cost.totalUsd)} at LiveKit ${cost.plan?.name} prices${cost.unpriced.length ? ` (excludes ${cost.unpriced.join(", ")}: no published price)` : ""}.`
       : cost.problem ?? "";
     return {
-      summary: `${s.total} sessions: ${s.completed} completed, ${s.abandoned} abandoned, ${s.withIssues} with issues. ${costText}`.trim(),
+      summary: `${s.total} sessions: ${s.completed} completed, ${s.abandoned} abandoned, ${s.missedQuestions} completed with missed questions. ${costText}`.trim(),
       data: {
         total: s.total,
         completed: s.completed,
         abandoned: s.abandoned,
         active: s.active,
-        with_issues: s.withIssues,
+        missed_questions: s.missedQuestions,
         avg_duration_sec: round(s.avgDurationSec, 0),
         cost_usd: round(cost.totalUsd, 4),
         plan: cost.plan?.id ?? null,

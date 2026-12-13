@@ -1,7 +1,8 @@
 // Supabase Edge Function (Deno) — analysis worker.
 // Invoked by enqueue_analysis and a pg_cron safety net (net.http_post with the
 // CRON_SECRET bearer, see _shared/cron-auth.ts). Drains the `analysis_jobs`
-// pgmq queue and runs LLM analyses against stored session data. A job that keeps
+// pgmq queue and analyses stored session data: question coverage (LLM), the
+// completion verdict, and rule-based behaviour flags (see _shared/signals.ts). A job that keeps
 // failing is archived after MAX_ATTEMPTS reads instead of retrying forever.
 //
 // Secrets (set via the Management API, see DEPLOY.md):
@@ -10,7 +11,7 @@
 //   LLM_API_KEY      chat-completions key (falls back to OPENAI_API_KEY)
 //   LLM_BASE_URL     OpenAI-compatible endpoint, e.g. https://api.groq.com/openai/v1
 //                    (unset = OpenAI)
-//   ANALYSIS_MODEL / ANALYSIS_MODEL_HARD   coverage + issue-detection models
+//   ANALYSIS_MODEL   the coverage model
 //   ANALYSIS_BATCH   sessions per invocation (default 3; keeps Groq's free
 //                    per-minute token cap and the function wall clock happy)
 //   OPENAI_API_KEY   only for transcript embeddings (semantic search)
@@ -18,18 +19,12 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import OpenAI from "npm:openai@4";
-import {
-  AGENT_PROFILE_KEY,
-  issueDetectionPrompt,
-  coveragePrompt,
-  judgeFoundMissing,
-  resolveAgentProfile,
-  type AgentProfile,
-} from "../_shared/agent-profile.ts";
-import { alertSlack, alertSubject, alertText, alertWebhook, type Alert } from "../_shared/alert.ts";
+import { AGENT_PROFILE_KEY, coveragePrompt, resolveAgentProfile, type AgentProfile } from "../_shared/agent-profile.ts";
+import { alertSlack, alertSubject, alertText, alertWebhook, notifyOn, type Alert, type NotifyOn } from "../_shared/alert.ts";
 import { isCronRequest, unauthorized } from "../_shared/cron-auth.ts";
 import { allRows } from "../_shared/db-pages.ts";
 import { postJsonOutbound } from "../_shared/outbound.ts";
+import { closedEarlyCalls, SIGNAL_FLAGS, talkOvers, type SpokenTurn } from "../_shared/signals.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -37,17 +32,11 @@ const OPENAI_API_KEY = Deno.env.get("OPENAI_API_KEY") ?? "";
 const LLM_API_KEY = Deno.env.get("LLM_API_KEY") || OPENAI_API_KEY;
 const LLM_BASE_URL = Deno.env.get("LLM_BASE_URL") || undefined;
 const MODEL = Deno.env.get("ANALYSIS_MODEL") ?? "gpt-4o-mini";
-const MODEL_HARD = Deno.env.get("ANALYSIS_MODEL_HARD") ?? "gpt-4o";
 
 const BATCH = Number(Deno.env.get("ANALYSIS_BATCH") ?? 3); // jobs per invocation
 const VT = 300; // visibility timeout seconds (> worst-case processing incl. 429 backoff)
 // Reads of one job before it is archived as failed (each read is one attempt).
 const MAX_ATTEMPTS = 5;
-
-// Issue detection sends the full transcript in one request. Groq's free tier caps
-// each model at 8k tokens/minute, so very long transcripts (~1% of sessions) are
-// trimmed to their opening and closing parts instead of failing outright.
-const MAX_TRANSCRIPT_CHARS = 20_000;
 
 const supabase = createClient(SUPABASE_URL, SERVICE_ROLE, {
   auth: { persistSession: false },
@@ -86,12 +75,16 @@ async function askJson<T>(model: string, system: string, user: string): Promise<
 // Port of judge/question_coverage.yaml — one target question at a time, in the profile's words.
 async function judgeQuestionAsked(profile: AgentProfile, question: string, agentMessages: string): Promise<boolean> {
   const { system, user } = coveragePrompt(profile, question, agentMessages);
-  const out = await askJson<{ asked: boolean }>(MODEL, system, user);
-  return Boolean(out.asked);
+  const out = await askJson<{ asked?: unknown }>(MODEL, system, user);
+  // Anything but a real boolean is a bad answer: throw so the job is retried
+  // rather than counting a question as asked (Boolean("false") is true).
+  if (typeof out.asked !== "boolean") throw new Error(`coverage: no yes/no answer for "${question.slice(0, 60)}"`);
+  return out.asked;
 }
 
 // ── analyses ────────────────────────────────────────────────────────────────────
-type Turn = { role: string; text: string; ts: string };
+type Turn = { role: string; text: string; ts: string; item_id: string | null; interrupted: boolean; metrics: Record<string, unknown> | null };
+type ToolEvent = { id: number; dedupe_key: string | null; ts: string; payload: any };
 
 /** Everything the agent said, numbered. */
 function agentMessages(turns: Turn[]): string {
@@ -101,61 +94,58 @@ function agentMessages(turns: Turn[]): string {
     .join("\n\n");
 }
 
-function fullTranscript(turns: Turn[]): { text: string; truncated: boolean } {
-  const text = turns.map((t) => `${t.role}: ${t.text}`).join("\n");
-  if (text.length <= MAX_TRANSCRIPT_CHARS) return { text, truncated: false };
-  const head = Math.floor(MAX_TRANSCRIPT_CHARS * 0.6);
-  const tail = MAX_TRANSCRIPT_CHARS - head;
-  return {
-    text: `${text.slice(0, head)}\n\n[... middle of transcript omitted for length ...]\n\n${text.slice(-tail)}`,
-    truncated: true,
-  };
+/** Every tool call in the session, paired with its output and the event it came in. */
+function toolCalls(events: ToolEvent[]) {
+  return events.flatMap((e) => {
+    const calls = e.payload?.function_calls ?? [];
+    const outputs = e.payload?.function_call_outputs ?? [];
+    return calls.map((c: any, i: number) => ({
+      name: String(c?.name ?? ""),
+      output: outputs[i] as unknown,
+      ts: e.ts,
+      key: `${e.dedupe_key ?? e.id}:${i}`,
+    }));
+  });
 }
 
-/** Every tool call in the session, paired with its output. */
-function toolCalls(events: Array<{ type: string; payload: any }>): Array<{ name: string; output: unknown }> {
-  return events
-    .filter((e) => e.type === "function_tools_executed")
-    .flatMap((e) => {
-      const calls = e.payload?.function_calls ?? [];
-      const outputs = e.payload?.function_call_outputs ?? [];
-      return calls.map((c: any, i: number) => ({ name: String(c?.name ?? ""), output: outputs[i] }));
-    });
-}
-
-async function runCoverageRecheck(
-  profile: AgentProfile,
-  fixedQuestions: string[],
-  turns: Turn[],
-  events: Array<{ type: string; payload: any }>,
-) {
+async function runCoverageRecheck(profile: AgentProfile, fixedQuestions: string[], turns: Turn[]) {
   const transcript = agentMessages(turns);
   // Sequential on purpose: parallel bursts trip per-minute token limits.
-  const results: Array<{ q: string; asked: boolean }> = [];
+  const missing: string[] = [];
   for (const q of fixedQuestions) {
-    results.push({ q, asked: await judgeQuestionAsked(profile, q, transcript) });
+    if (!(await judgeQuestionAsked(profile, q, transcript))) missing.push(q);
   }
-  const missing = results.filter((r) => !r.asked).map((r) => r.q);
-  const ourMissingDetected = missing.length > 0;
-  const agentMissing = judgeFoundMissing(profile, toolCalls(events));
-  return {
-    missing,
-    ourMissingDetected,
-    agentDetectedMissing: agentMissing,
-    // null agentMissing = no agent judge, or the agent never ran it (e.g. dropout)
-    agreesWithAgent: agentMissing === null ? null : agentMissing === ourMissingDetected,
-  };
+  return { missing };
 }
 
-async function runIssueDetection(profile: AgentProfile, fixedQuestions: string[], turns: Turn[]) {
-  const transcript = fullTranscript(turns);
-  const { system, user } = issueDetectionPrompt(profile, fixedQuestions, transcript.text);
-  const out = await askJson<{ findings: Array<{ category: string; severity: string; evidence: string }> }>(
-    MODEL_HARD,
-    system,
-    user,
-  );
-  return transcript.truncated ? { ...out, truncated: true } : out;
+/** When a turn started, from its LiveKit metrics; null when it has none. */
+function spokenTurn(t: Turn): SpokenTurn | null {
+  const from = Number(t.metrics?.started_speaking_at);
+  if (!t.item_id || (t.role !== "user" && t.role !== "assistant") || !(from > 0)) return null;
+  return { key: t.item_id, role: t.role, from, interrupted: t.interrupted };
+}
+
+/** The rule-based flags (see _shared/signals.ts), as flag rows. */
+function signalFlags(profile: AgentProfile, sessionId: string, ws: string, turns: Turn[], events: ToolEvent[]) {
+  const row = (type: string, key: string, ts: string, data: unknown) =>
+    ({ session_id: sessionId, workspace_id: ws, type, dedupe_key: `${type}:${key}`, ts, data });
+  const said = new Map(turns.map((t) => [t.item_id, t.text]));
+  return [
+    ...closedEarlyCalls(profile, toolCalls(events)).map((c) =>
+      row(SIGNAL_FLAGS.closedEarly, c.key, c.ts, { output: c.output ?? null })),
+    ...talkOvers(turns.flatMap((t) => spokenTurn(t) ?? [])).map((o) =>
+      row(SIGNAL_FLAGS.talkedOver, o.key, new Date(o.at * 1000).toISOString(), { agent_said: said.get(o.key) ?? "", person_said: said.get(o.personKey) ?? "" })),
+  ];
+}
+
+/** Replaces the session's rule-based flags, so a re-run reflects the current rules. */
+async function saveSignalFlags(sessionId: string, rows: ReturnType<typeof signalFlags>) {
+  const { error: delError } = await supabase.from("flags").delete()
+    .eq("session_id", sessionId).in("type", Object.values(SIGNAL_FLAGS));
+  if (delError) throw new Error(`clear signal flags: ${delError.message}`);
+  if (!rows.length) return;
+  const { error } = await supabase.from("flags").upsert(rows, { onConflict: "session_id,dedupe_key" });
+  if (error) throw new Error(`save signal flags: ${error.message}`);
 }
 
 // ── per-job processing ────────────────────────────────────────────────────────────
@@ -175,10 +165,10 @@ async function processJob(sessionId: string, opts: { silent: boolean; lastAttemp
 
   const [turnList, evs] = await Promise.all([
     allRows<Turn>("transcript_turns", (from, to) =>
-      supabase.from("transcript_turns").select("role, text, ts").eq("session_id", sessionId)
+      supabase.from("transcript_turns").select("role, text, ts, item_id, interrupted, metrics").eq("session_id", sessionId)
         .order("ts").order("id").range(from, to)),
-    allRows<{ type: string; payload: any }>("events", (from, to) =>
-      supabase.from("events").select("type, payload").eq("session_id", sessionId)
+    allRows<ToolEvent>("events", (from, to) =>
+      supabase.from("events").select("id, dedupe_key, ts, payload").eq("session_id", sessionId)
         .eq("type", "function_tools_executed").order("ts").order("id").range(from, to)),
   ]);
   const fixedQuestions: string[] = (session.fixed_questions ?? []) as string[];
@@ -187,10 +177,10 @@ async function processJob(sessionId: string, opts: { silent: boolean; lastAttemp
   const writes: Array<PromiseLike<{ error: { message: string } | null }>> = [];
   const failed: string[] = [];
 
-  // 1) coverage re-check + judge-correctness (when the profile checks coverage)
+  // 1) coverage re-check (when the profile checks coverage)
   if (profile.coverage) {
     try {
-      const verdict = await runCoverageRecheck(profile, fixedQuestions, turnList, evs);
+      const verdict = await runCoverageRecheck(profile, fixedQuestions, turnList);
       writes.push(upsertAnalysis(sessionId, "coverage_recheck", verdict, MODEL));
     } catch (err) {
       writes.push(upsertAnalysisError(sessionId, "coverage_recheck", err));
@@ -213,14 +203,8 @@ async function processJob(sessionId: string, opts: { silent: boolean; lastAttemp
   };
   writes.push(upsertAnalysis(sessionId, "completion", completionVerdict, "rule-based"));
 
-  // 3) issue detection
-  try {
-    const issues = await runIssueDetection(profile, fixedQuestions, turnList);
-    writes.push(upsertAnalysis(sessionId, "issue_detection", issues, MODEL_HARD));
-  } catch (err) {
-    writes.push(upsertAnalysisError(sessionId, "issue_detection", err));
-    failed.push("issue_detection");
-  }
+  // 3) behaviour flags (rule-based); a failed save throws, so the job is retried
+  await saveSignalFlags(sessionId, signalFlags(profile, sessionId, ws, turnList, evs));
 
   const writeError = (await Promise.all(writes)).find((r) => r.error)?.error;
   if (writeError) throw new Error(`save analyses: ${writeError.message}`);
@@ -284,13 +268,6 @@ async function postAlert(channel: string, url: string, body: unknown) {
   if (!sent.ok) console.error(`${channel} alert failed: ${sent.error}`);
 }
 
-type NotifyOn = {
-  issues?: boolean;
-  judge_disagree?: boolean;
-  abandoned?: boolean;
-  proctoring?: boolean;
-};
-
 /** A setting of the session's workspace (integrations, LiveKit, semantic search). */
 /** A workspace setting with its secrets (kept in Vault) filled in; null when unset. */
 async function getSetting(workspaceId: string, key: string) {
@@ -330,11 +307,17 @@ async function buildAlertContext(sessionId: string, ws: string) {
   for (const a of analyses ?? []) byKind[a.kind] = a.verdict;
 
   const coverage = byKind["coverage_recheck"];
-  const issues = byKind["issue_detection"];
   const completion = byKind["completion"];
+  const startedMs = session?.started_at ? new Date(session.started_at).getTime() : NaN;
+  const secondsIn = (ts: string | null) => {
+    const at = ts ? (new Date(ts).getTime() - startedMs) / 1000 : NaN;
+    return Number.isFinite(at) ? at : null;
+  };
   const proctoringFlags = (flags ?? []).filter((flag: any) =>
     typeof flag.type === "string" && flag.type.startsWith("vision_"),
   );
+  const closedEarly = (flags ?? []).filter((flag: any) => flag.type === SIGNAL_FLAGS.closedEarly);
+  const missed: string[] = Array.isArray(coverage?.missing) ? coverage.missing : [];
 
   const dashboardUrl = appBase && wsPath ? `${appBase}${wsPath}/sessions/${sessionId}` : null;
   const livekitBase = (livekitCfg as { dashboard_url?: string } | null)?.dashboard_url ?? "";
@@ -343,8 +326,9 @@ async function buildAlertContext(sessionId: string, ws: string) {
 
   // Each reason, present only when it happened.
   const found = {
-    issues: (issues?.findings?.length ?? 0) > 0 ? (issues.findings as Alert["issues"]) : null,
-    coverage: coverage?.agreesWithAgent === false ? { missing: (coverage?.missing ?? []) as string[] } : null,
+    // Missed questions on an abandoned session are expected; that one alerts as not completed.
+    missedQuestions: completion?.cleanlyCompleted === true && missed.length ? { missing: missed } : null,
+    closedEarly: closedEarly.length ? closedEarly.map((f: any) => ({ atSec: secondsIn(f.ts) })) : null,
     notCompleted: completion?.cleanlyCompleted === false ? { reason: String(completion?.reason ?? "unknown") } : null,
     proctoring: proctoringFlags.length
       ? proctoringFlags.map((f: any) => {
@@ -355,17 +339,17 @@ async function buildAlertContext(sessionId: string, ws: string) {
   };
 
   return {
-    shouldNotifyFor(notifyOn: NotifyOn) {
-      return Boolean(
-        (notifyOn.issues && found.issues) ||
-        (notifyOn.judge_disagree && found.coverage) ||
-        (notifyOn.abandoned && found.notCompleted) ||
-        (notifyOn.proctoring !== false && found.proctoring),
-      );
-    },
-    /** The alert as one channel sees it: only the reasons that channel subscribes to. */
-    alertFor(notifyOn: NotifyOn): Alert {
+    /** The alert as one channel sees it: only the reasons that channel subscribes to; null when none happened. */
+    alertFor(on: NotifyOn): Alert | null {
+      const reasons = {
+        coverage: on.missed_questions ? found.missedQuestions : null,
+        closedEarly: on.closed_early ? found.closedEarly : null,
+        notCompleted: on.abandoned ? found.notCompleted : null,
+        proctoring: on.proctoring ? found.proctoring : null,
+      };
+      if (!Object.values(reasons).some(Boolean)) return null;
       return {
+        ...reasons,
         name: session?.candidate_name ?? null,
         terms: resolveAgentProfile(profileCfg).terms,
         roomName: session?.room_name ?? "",
@@ -373,10 +357,6 @@ async function buildAlertContext(sessionId: string, ws: string) {
         interviewType: session?.interview_type ?? null,
         startedAt: session?.started_at ?? null,
         durationSec: session?.duration_sec ?? null,
-        issues: notifyOn.issues ? found.issues : null,
-        coverage: notifyOn.judge_disagree ? found.coverage : null,
-        notCompleted: notifyOn.abandoned ? found.notCompleted : null,
-        proctoring: notifyOn.proctoring !== false ? found.proctoring : null,
         dashboardUrl,
         livekitUrl,
       };
@@ -403,21 +383,22 @@ async function dispatchIntegrations(sessionId: string, ws: string) {
     getSetting(ws, "generic_webhook_integration"),
   ]);
 
-  const slack = slackCfg as { webhook_url?: string; enabled?: boolean; notify_on?: NotifyOn } | null;
-  if (slack?.enabled && slack.webhook_url && ctx.shouldNotifyFor(slack.notify_on ?? {})) {
-    await postAlert("slack", slack.webhook_url, alertSlack(ctx.alertFor(slack.notify_on ?? {})));
-  }
+  type Channel = { enabled?: boolean; notify_on?: unknown } | null;
+  /** The channel's alert when it is on and subscribes to something that happened. */
+  const alertOn = (cfg: Channel, dest: unknown) =>
+    cfg?.enabled && dest ? ctx.alertFor(notifyOn(cfg.notify_on)) : null;
 
-  const email = emailCfg as { enabled?: boolean; to?: string; notify_on?: NotifyOn } | null;
-  if (email?.enabled && email.to && ctx.shouldNotifyFor(email.notify_on ?? {})) {
-    const alert = ctx.alertFor(email.notify_on ?? {});
-    await sendResendEmail(email.to, alertSubject(alert), alertText(alert));
-  }
+  const slack = slackCfg as (Channel & { webhook_url?: string }) | null;
+  const slackAlert = alertOn(slack, slack?.webhook_url);
+  if (slackAlert) await postAlert("slack", slack!.webhook_url!, alertSlack(slackAlert));
 
-  const webhook = webhookCfg as { enabled?: boolean; url?: string; notify_on?: NotifyOn } | null;
-  if (webhook?.enabled && webhook.url && ctx.shouldNotifyFor(webhook.notify_on ?? {})) {
-    await postAlert("webhook", webhook.url, alertWebhook(ctx.alertFor(webhook.notify_on ?? {}), sessionId));
-  }
+  const email = emailCfg as (Channel & { to?: string }) | null;
+  const emailAlert = alertOn(email, email?.to);
+  if (emailAlert) await sendResendEmail(email!.to!, alertSubject(emailAlert), alertText(emailAlert));
+
+  const webhook = webhookCfg as (Channel & { url?: string }) | null;
+  const webhookAlert = alertOn(webhook, webhook?.url);
+  if (webhookAlert) await postAlert("webhook", webhook!.url!, alertWebhook(webhookAlert, sessionId));
 }
 
 function upsertAnalysis(sessionId: string, kind: string, verdict: unknown, model: string) {

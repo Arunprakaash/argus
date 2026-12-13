@@ -19,7 +19,7 @@ const fs = require("fs");
 const env = Object.fromEntries(fs.readFileSync(".env.local", "utf8").split("\n")
   .filter((l) => /^[A-Z_]+=/.test(l))
   .map((l) => { const i = l.indexOf("="); return [l.slice(0, i), l.slice(i + 1).replace(/^["\x27]|["\x27]$/g, "")]; }));
-const names = ["LLM_API_KEY", "LLM_BASE_URL", "ANALYSIS_MODEL", "ANALYSIS_MODEL_HARD", "ANALYSIS_BATCH", "OPENAI_API_KEY", "RETENTION_DAYS"];
+const names = ["LLM_API_KEY", "LLM_BASE_URL", "ANALYSIS_MODEL", "ANALYSIS_BATCH", "OPENAI_API_KEY", "RETENTION_DAYS"];
 const out = names.filter((n) => env[n]).map((n) => ({ name: n, value: env[n] }));
 // purge: the pg_cron job authenticates with the project secret key
 if (env.SUPABASE_SERVICE_ROLE_KEY) out.push({ name: "CRON_SECRET", value: env.SUPABASE_SERVICE_ROLE_KEY });

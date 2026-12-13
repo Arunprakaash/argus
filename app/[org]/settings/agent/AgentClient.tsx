@@ -16,10 +16,6 @@ type Form = {
   tools: ToolRow[];
   completion: { on: boolean; tool: string; pattern: string };
   coverage: boolean;
-  judge: { on: boolean; tool: string; pattern: string };
-  intro: string;
-  correct: string;
-  issues: { category: string; description: string }[];
   terms: Terms;
 };
 
@@ -28,10 +24,6 @@ function toForm(p: AgentProfile): Form {
     tools: Object.entries(p.tools).map(([name, t]) => ({ name, label: t.label, flag: t.flag ?? "" })),
     completion: { on: !!p.completion, tool: p.completion?.tool ?? "", pattern: p.completion?.failedPattern ?? "" },
     coverage: p.coverage,
-    judge: { on: !!p.judge, tool: p.judge?.tool ?? "", pattern: p.judge?.missingPattern ?? "" },
-    intro: p.review.intro,
-    correct: p.review.correct.join("\n"),
-    issues: p.review.issues.map((i) => ({ ...i })),
     terms: { ...p.terms },
   };
 }
@@ -43,12 +35,6 @@ function toProfile(f: Form): AgentProfile {
     ),
     completion: f.completion.on ? { tool: f.completion.tool.trim(), failedPattern: f.completion.pattern } : null,
     coverage: f.coverage,
-    judge: f.judge.on ? { tool: f.judge.tool.trim(), missingPattern: f.judge.pattern } : null,
-    review: {
-      intro: f.intro,
-      correct: f.correct.split("\n").map((l) => l.trim()).filter(Boolean),
-      issues: f.issues.filter((i) => i.category.trim() || i.description.trim()).map((i) => ({ category: i.category.trim(), description: i.description })),
-    },
     terms: {
       person: f.terms.person.trim().toLowerCase(),
       conversation: f.terms.conversation.trim().toLowerCase(),
@@ -178,7 +164,7 @@ export default function AgentClient({ workspaceId, preset: savedPreset, profile:
         <div className="card ag-card">
           <Toggle
             title="A tool call marks the call complete"
-            sub="Unless the tool's output matches the pattern, e.g. the agent was told to go back."
+            sub="Unless the tool's output matches the pattern, e.g. the agent was told to go back. Each such call is flagged Closed early."
             checked={form.completion.on}
             onChange={(on) => set({ completion: { ...form.completion, on } })}
           />
@@ -194,67 +180,14 @@ export default function AgentClient({ workspaceId, preset: savedPreset, profile:
         </div>
       </Section>
 
-      <Section title="Question coverage" sub="For sessions with fixed questions: check every question was asked." edited={edited("coverage") || edited("judge")}>
+      <Section title="Question coverage" sub="For sessions with fixed questions: check every question was asked." edited={edited("coverage")}>
         <div className="card ag-card">
           <Toggle
             title="Re-check question coverage"
-            sub="An AI pass reads the transcript and lists fixed questions the agent never asked."
+            sub="An AI pass reads what the agent said and lists fixed questions it never asked."
             checked={form.coverage}
             onChange={(coverage) => set({ coverage })}
           />
-          {form.coverage && (
-            <>
-              <Toggle
-                title="The agent judges its own coverage"
-                sub="Argus compares the agent's verdict with its re-check and shows when they disagree."
-                checked={form.judge.on}
-                onChange={(on) => set({ judge: { ...form.judge, on } })}
-              />
-              {form.judge.on && (
-                <ToolPattern
-                  tools={toolNames}
-                  tool={form.judge.tool}
-                  pattern={form.judge.pattern}
-                  patternLabel="Found unasked questions when output matches"
-                  onChange={(tool, pattern) => set({ judge: { on: true, tool, pattern } })}
-                />
-              )}
-            </>
-          )}
-        </div>
-      </Section>
-
-      <Section title="AI review" sub="The rules the issue detector checks each transcript against." edited={edited("review")}>
-        <div className="card ag-card">
-          <label className="field-group">
-            <span className="field-label">Who is being reviewed</span>
-            <textarea className="inp" rows={4} value={form.intro} maxLength={PROFILE_LIMITS.intro} onChange={(e) => set({ intro: e.target.value })} />
-          </label>
-          <label className="field-group">
-            <span className="field-label">Intended behaviour, never flagged</span>
-            <textarea className="inp" rows={6} value={form.correct} placeholder="One per line" onChange={(e) => set({ correct: e.target.value })} />
-            <span className="field-hint">One per line, up to {PROFILE_LIMITS.rules}.</span>
-          </label>
-          <div className="field-group">
-            <span className="field-label">Issues to flag</span>
-            {form.issues.map((iss, i) => {
-              const patch = (p: Partial<typeof iss>) => set({ issues: form.issues.map((x, j) => (j === i ? { ...x, ...p } : x)) });
-              return (
-                <div className="ag-irow" key={i}>
-                  <input className="inp mono" aria-label="Category" placeholder="category" value={iss.category} maxLength={40} onChange={(e) => patch({ category: e.target.value })} />
-                  <textarea className="inp" aria-label="What counts" rows={2} value={iss.description} maxLength={PROFILE_LIMITS.rule} onChange={(e) => patch({ description: e.target.value })} />
-                  <button type="button" className="icon-btn" aria-label={`Remove ${iss.category || "issue"}`} onClick={() => set({ issues: form.issues.filter((_, j) => j !== i) })}>
-                    <TrashIcon size={14} />
-                  </button>
-                </div>
-              );
-            })}
-            <div>
-              <button type="button" className="btn" disabled={form.issues.length >= PROFILE_LIMITS.rules} onClick={() => set({ issues: [...form.issues, { category: "", description: "" }] })}>
-                <PlusIcon size={14} /> Add issue
-              </button>
-            </div>
-          </div>
         </div>
       </Section>
 
@@ -303,7 +236,7 @@ function ToolPattern({ tools, tool, pattern, patternLabel, onChange }: {
   patternLabel: string;
   onChange: (tool: string, pattern: string) => void;
 }) {
-  const listId = `ag-tools-${patternLabel.length}`;
+  const listId = "ag-tools";
   return (
     <div className="ag-grid2">
       <label className="field-group">

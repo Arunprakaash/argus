@@ -1,3 +1,4 @@
+import type { AnalysisKind } from "./data";
 import { db } from "./db";
 
 // Supabase Queues (pgmq) — enqueue an analysis job.
@@ -6,8 +7,8 @@ import { db } from "./db";
 export type AnalysisJob = {
   sessionId: string;
   roomName: string;
-  // Which analyses to run; defaults to all four.
-  kinds?: Array<"coverage_recheck" | "issue_detection" | "completion" | "quality">;
+  // Which analyses to run; defaults to all.
+  kinds?: AnalysisKind[];
 };
 
 export async function enqueueAnalysis(job: AnalysisJob): Promise<void> {

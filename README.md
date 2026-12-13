@@ -2,8 +2,8 @@
 
 Standalone observability & QA dashboard **backend** for the LiveKit interview agent
 (`ai-assessment`). It ingests **native LiveKit events** from the agent, receives **LiveKit
-Cloud webhooks**, records **audio** via its own egress, and runs **active LLM analysis**
-(question-coverage re-check, completion check, issue detection) — all **independent of the
+Cloud webhooks**, records **audio** via its own egress, and runs **active analysis**
+(question-coverage re-check, completion check, behaviour flags) — all **independent of the
 existing sia/api**.
 
 Fully serverless / free-tier: **Next.js on Vercel** + **Supabase** (Postgres, Storage,
@@ -95,7 +95,7 @@ observer.attach(session, ctx)   # registers native @session.on / @ctx.room.on li
 
 **Agent profile:** each workspace tells Argus how to read its agent under
 **Settings → Agent**: which tool calls are flags, which call marks the session complete,
-whether the agent judges its own question coverage, and the rules the AI review checks.
+and whether to re-check question coverage.
 Start from a preset (Sia, or Generic for any voice agent) and edit on top of it.
 
 **Call video playback:** if job metadata includes the video's S3 URL (by default under
@@ -109,9 +109,15 @@ Encode call MP4s with `ffmpeg -movflags +faststart` so playback starts quickly
 (moov atom at the front of the file). Argus presigns the object as-is; it cannot relocate
 the moov atom server-side.
 
-The SDK captures tool calls (the judge's decision, flag tools) and proctoring flags from
+The SDK captures tool calls (the completion check, flag tools) and proctoring flags from
 the native `function_tools_executed` events; the workspace's agent profile decides what
 they mean. No wiring into the agent's own tools.
+
+**What analysis checks:** whether the session completed (rule-based, from the completion
+tool), whether every fixed question was asked (an AI pass over what the agent said, one
+question at a time), and two rule-based flags: `closed_early` (the completion tool sent the
+agent back) and `talked_over` (the agent started speaking with the person and was cut
+short, from LiveKit's speaking times). See `supabase/functions/_shared/signals.ts`.
 
 ## Auth (dashboard sign-in)
 

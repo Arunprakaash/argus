@@ -7,6 +7,7 @@ import { fmtDuration, fmtDate, titleCase } from "./format";
 import { fmtUsd } from "./cost";
 import { fmtClock, fmtSec, latencyLevel, MARKER_NAME, STAGES, type Reply } from "./response-time";
 import { cap, toolLabel } from "./agent-profile";
+import { SIGNAL_FLAGS } from "./signals";
 import { replyStats, round } from "./mcp/shape";
 import { noteText } from "./notes";
 
@@ -41,7 +42,6 @@ const LEVEL = { ok: "OK", slow: "Slow", very_slow: "Very slow" } as const;
 export function buildSessionExport(data: SessionDetail, tz: string): SessionExport {
   const s = data.session as any;
   const coverage = (data.analyses["coverage_recheck"] as any)?.verdict;
-  const issues = (data.analyses["issue_detection"] as any)?.verdict;
   const completion = (data.analyses["completion"] as any)?.verdict;
   const quality = (data.analyses["quality"] as any)?.verdict as Record<string, unknown> | undefined;
   const activity = data.activity;
@@ -55,7 +55,7 @@ export function buildSessionExport(data: SessionDetail, tz: string): SessionExpo
   const missing: string[] = coverage?.missing ?? [];
   const fixedQ: string[] = s.fixed_questions ?? [];
   const hasCoverage = data.profile.coverage && fixedQ.length > 0;
-  const hasJudge = hasCoverage && !!data.profile.judge;
+  const flagCount = (type: string) => data.flags.filter((f: any) => f.type === type).length;
   const Person = cap(data.profile.terms.person);
   const Conversation = cap(data.profile.terms.conversation);
   const agent = s.agent_name || "Agent";
@@ -73,14 +73,14 @@ export function buildSessionExport(data: SessionDetail, tz: string): SessionExpo
     ["Ended At", date(s.ended_at)],
     ["Duration", s.duration_sec ? fmtDuration(s.duration_sec) : ""],
     ...(hasCoverage ? [["Questions Coverage", `${fixedQ.length - missing.length} / ${fixedQ.length} asked`] as [string, Cell]] : []),
-    ["Issues Detected", issues?.findings?.length ?? 0],
+    ...(data.profile.completion ? [["Tried To Close Early", flagCount(SIGNAL_FLAGS.closedEarly)] as [string, Cell]] : []),
+    ["Talked Over", flagCount(SIGNAL_FLAGS.talkedOver)],
     ["Flags", data.flags.length],
     ["Agent Replies", rt.replies],
     ["Median Response Time", replies.length ? fmtSec(rt.median_sec) : ""],
     ["P90 Response Time", replies.length ? fmtSec(rt.p90_sec) : ""],
     ["Slow Replies", replies.length ? `${rt.slow} (${rt.very_slow} very slow)` : ""],
     ["Session Cost", data.cost.totalUsd != null ? fmtUsd(data.cost.totalUsd) : ""],
-    ...(hasJudge ? [["Judge Verdict", coverage?.agreesWithAgent === true ? "Correct" : coverage?.agreesWithAgent === false ? "Disagreed" : "—"] as [string, Cell]] : []),
     ["Session ID", s.id],
   ];
 
@@ -92,15 +92,6 @@ export function buildSessionExport(data: SessionDetail, tz: string): SessionExpo
       report: true,
       columns: [{ label: "#", width: 4 }, { label: "Status", width: 10 }, { label: "Question", width: 80 }],
       rows: fixedQ.map((q, i) => [i + 1, !coverage ? "Pending" : missing.includes(q) ? "Missing" : "Asked", q]),
-    });
-  }
-
-  if (issues?.findings?.length) {
-    sections.push({
-      title: "Issues",
-      report: true,
-      columns: [{ label: "#", width: 4 }, { label: "Severity", width: 10 }, { label: "Category", width: 22 }, { label: "Evidence", width: 80 }],
-      rows: issues.findings.map((f: any, i: number) => [i + 1, titleCase(f.severity), titleCase(f.category), f.evidence ?? ""]),
     });
   }
 

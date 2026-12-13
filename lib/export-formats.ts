@@ -1,7 +1,7 @@
 // Download formats for one session: shared by the export route and the Download menu.
 
 export const EXPORT_FORMATS = {
-  pdf: { label: "PDF report", hint: "Summary, questions, issues and transcript", mime: "application/pdf" },
+  pdf: { label: "PDF report", hint: "Summary, questions, flags and transcript", mime: "application/pdf" },
   xlsx: { label: "Excel", hint: "Everything, one sheet per section", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
   txt: { label: "Transcript", hint: "The conversation as plain text", mime: "text/plain; charset=utf-8" },
 } as const;

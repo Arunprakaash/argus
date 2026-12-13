@@ -10,7 +10,7 @@ export default defineTool({
   name: "get_session",
   title: "Session summary",
   description:
-    "Everything about one session except the transcript: outcome, analysis verdicts (coverage, issues, completion, quality), " +
+    "Everything about one session except the transcript: outcome, analysis verdicts (coverage, completion, quality), " +
     "flags with seconds from start, response-time summary, tool calls and QA notes. Start here when investigating a session.",
   permission: PERMISSIONS.sessionsRead,
   scope: "session",

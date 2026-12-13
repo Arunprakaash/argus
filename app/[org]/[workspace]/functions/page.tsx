@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
-import { ArrowRightIcon, BoltIcon, CheckIcon, FlagIcon, QueueIcon, ScaleIcon, StopIcon } from "@/components/icons";
+import { ArrowRightIcon, BoltIcon, CheckIcon, QueueIcon, ScaleIcon, StopIcon } from "@/components/icons";
 import { db } from "@/lib/db";
 import { allRows } from "@/lib/db-pages";
+import { readableError } from "@/lib/analysis-errors";
 import { fmtAgo } from "@/lib/format";
 import { startOfDayInTz } from "@/lib/tz";
 import { getRequestTimeZone } from "@/lib/tz-server";
@@ -17,12 +18,9 @@ const WINDOW_DAYS = 7;
 
 const CHECKS: { kind: string; label: string; icon: ReactNode }[] = [
   { kind: "coverage_recheck", label: "Coverage re-check", icon: <ScaleIcon size={16} /> },
-  { kind: "issue_detection", label: "Issue detection", icon: <FlagIcon size={16} /> },
   { kind: "completion", label: "Completion", icon: <CheckIcon size={16} /> },
 ];
 
-/** First sentence, with masked secrets (long runs of *) collapsed. */
-const shortError = (msg: string) => msg.replace(/\*{4,}/g, "…").split(/(?<=\.)\s/)[0];
 
 type CheckStats = { kind: string; ok: number; failed: number; days: DayRuns[]; lastError: { message: string; at: string } | null };
 
@@ -70,7 +68,7 @@ async function getStats(ws: WorkspaceId, tz: string) {
       .order("created_at", { ascending: false })
       .limit(1)
       .maybeSingle();
-    return data ? { message: shortError(String(data.error ?? "Unknown error")), at: data.created_at as string } : null;
+    return data ? { message: readableError(data.error), at: data.created_at as string } : null;
   };
 
   const [last, allTime, history, errors] = await Promise.all([
@@ -200,7 +198,7 @@ export default async function FunctionsPage({ params }: { params: Promise<{ org:
                 <UptimeBars days={st.days} label={c.label} />
                 {recentError && (
                   <div className="fn-check-e" title={recentError.message}>
-                    Failed {fmtAgo(recentError.at)}: <span className="mono">{recentError.message}</span>
+                    Failed {fmtAgo(recentError.at)}: {recentError.message}
                   </div>
                 )}
               </div>

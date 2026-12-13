@@ -40,7 +40,8 @@ export type DashboardStats = {
   completed: number;
   abandoned: number;
   active: number;
-  withIssues: number;
+  /** Completed sessions where the coverage re-check found fixed questions never asked. */
+  missedQuestions: number;
   avgDurationSec: number | null;
   cost: CostSummary;
 };
@@ -48,8 +49,8 @@ export type DashboardStats = {
 export const SESSION_STATUSES = ["active", "completed", "abandoned"] as const;
 export type SessionStatus = (typeof SESSION_STATUSES)[number];
 
-/** Allowed values of analyses.kind — mirrors the check constraint in 0001_init.sql. */
-export const ANALYSIS_KINDS = ["coverage_recheck", "issue_detection", "completion", "quality"] as const;
+/** The analyses Argus shows. Older sessions may also hold issue_detection rows, no longer run or shown. */
+export const ANALYSIS_KINDS = ["coverage_recheck", "completion", "quality"] as const;
 export type AnalysisKind = (typeof ANALYSIS_KINDS)[number];
 
 export type SessionFilters = WindowFilter & {
@@ -140,7 +141,7 @@ type StatsRpc = {
   completed: number;
   abandoned: number;
   active: number;
-  with_issues: number;
+  missed_questions: number;
   avg_duration_sec: number | null;
   usage: UsageRow[];
 };
@@ -188,7 +189,7 @@ export async function getDashboardStats(
     completed: Number(r.completed) || 0,
     abandoned: Number(r.abandoned) || 0,
     active: Number(r.active) || 0,
-    withIssues: Number(r.with_issues) || 0,
+    missedQuestions: Number(r.missed_questions) || 0,
     avgDurationSec: r.avg_duration_sec != null ? Number(r.avg_duration_sec) : null,
     cost,
   };
