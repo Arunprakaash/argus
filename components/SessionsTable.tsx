@@ -6,12 +6,14 @@ import { useEffect, useRef, useState } from "react";
 import { statusBadgeClass, fmtDuration, titleCase } from "@/lib/format";
 import type { SessionRow } from "@/lib/data";
 import { useWorkspace } from "./workspace-context";
-import { useTerms } from "./agent-profile-context";
+import { useAgentProfile, useTerms } from "./agent-profile-context";
+import { issuesFor, type IssueCounts } from "@/lib/issues";
 
 
 export default function SessionsTable({ sessions }: { sessions: SessionRow[] }) {
   const router = useRouter();
   const { Person } = useTerms();
+  const issues = issuesFor(useAgentProfile());
   const ws = useWorkspace();
   const sessionHref = (id: string) => `${ws.path}/sessions/${id}`;
   const [focused, setFocused] = useState(-1);
@@ -47,6 +49,7 @@ export default function SessionsTable({ sessions }: { sessions: SessionRow[] }) 
               <th>{Person}</th>
               <th>Status</th>
               <th>Completion</th>
+              <th>Issues</th>
               <th>Duration</th>
               <th className="col-notes">Notes</th>
               <th>Started</th>
@@ -55,7 +58,7 @@ export default function SessionsTable({ sessions }: { sessions: SessionRow[] }) 
           </thead>
           <tbody>
             {sessions.length === 0 && (
-              <tr><td colSpan={7}><div className="empty">No sessions yet. They show up here once your agent sends its first call.</div></td></tr>
+              <tr><td colSpan={8}><div className="empty">No sessions yet. They show up here once your agent sends its first call.</div></td></tr>
             )}
             {sessions.map((s, i) => (
               <tr
@@ -73,6 +76,7 @@ export default function SessionsTable({ sessions }: { sessions: SessionRow[] }) 
                   </span>
                 </td>
                 <td className="muted">{titleCase(s.completion_reason)}</td>
+                <td><IssueChips issues={issues} counts={s.issues} /></td>
                 <td>{fmtDuration(s.duration_sec)}</td>
                 <td className="col-notes muted">
                   <span className="col-notes-inner">
@@ -95,5 +99,20 @@ export default function SessionsTable({ sessions }: { sessions: SessionRow[] }) 
       </div>
 
     </div>
+  );
+}
+
+/** One chip per issue the session has, "×n" when it happened more than once. */
+function IssueChips({ issues, counts }: { issues: ReturnType<typeof issuesFor>; counts: IssueCounts }) {
+  const present = issues.filter((i) => counts[i.key] > 0);
+  if (!present.length) return <span className="muted">—</span>;
+  return (
+    <span className="issue-chips">
+      {present.map((i) => (
+        <span key={i.key} className="badge" title={i.detail}>
+          {i.short}{counts[i.key] > 1 ? ` ×${counts[i.key]}` : ""}
+        </span>
+      ))}
+    </span>
   );
 }

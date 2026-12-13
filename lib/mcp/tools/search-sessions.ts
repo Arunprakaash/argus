@@ -1,5 +1,6 @@
 import * as z from "zod/v4";
 import { listSessions } from "../../data";
+import { ANY_ISSUE, ISSUES } from "../../issues";
 import { mcpConfig, sessionUrl } from "../config";
 import { defineTool, READ_ONLY } from "../define";
 import { PERMISSIONS } from "../../permissions";
@@ -12,7 +13,7 @@ export default defineTool({
   name: "search_sessions",
   title: "Search sessions",
   description:
-    "Find sessions by the name of the person on the call or the room name, status, time window, or whether they have flags. " +
+    "Find sessions by the name of the person on the call or the room name, status, time window, issue, or whether they have flags. " +
     "Newest first. Use a returned id with get_session, get_transcript or get_timeline.",
   permission: PERMISSIONS.sessionsRead,
   scope: "workspace",
@@ -25,6 +26,9 @@ export default defineTool({
     to: To.optional(),
     has_flags: z.boolean().optional().describe("Only sessions with at least one behavioural flag"),
     flag_type: z.string().trim().max(64).optional().describe("Only sessions with a flag of this type, e.g. profanity (see list_flags)"),
+    issue: z.enum([ANY_ISSUE, ...ISSUES.map((i) => i.key)]).optional().describe(
+      "Only sessions with this issue: " + ISSUES.map((i) => `${i.key} (${i.detail.toLowerCase()})`).join("; ") + `; or ${ANY_ISSUE} of them`,
+    ),
     limit: limitSchema(page),
     cursor: Cursor.optional(),
     tz: Tz.optional(),
@@ -42,6 +46,7 @@ export default defineTool({
         duration_sec: z.number().nullable(),
         flag_count: z.number().int(),
         note_count: z.number().int(),
+        issues: z.record(z.string(), z.number().int()).describe("How many of each issue, by the keys of `issue`"),
         url: z.string(),
       }),
     ),
@@ -57,6 +62,7 @@ export default defineTool({
       to: args.to,
       withFlags: args.has_flags,
       flagType: args.flag_type,
+      issue: args.issue,
       tz: args.tz,
       offset,
       pageSize: args.limit,
@@ -77,6 +83,7 @@ export default defineTool({
           duration_sec: s.duration_sec,
           flag_count: s.flag_count,
           note_count: s.note_count,
+          issues: s.issues,
           url: sessionUrl(ws.ref, s.id),
         })),
         next_cursor: cursor.next(offset, args.limit, total),
