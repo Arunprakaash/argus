@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { viewQuery, type SavedViewLink } from "@/lib/saved-views-shape";
-import { BookmarkIcon, UsersIcon, XIcon } from "./icons";
+import { BookmarkIcon, ShareIcon, XIcon } from "./icons";
 
 /** Saved Sessions filters in the sidebar, under the workspace's pages. */
 export default function SavedViews({ views, sessionsPath, workspaceId }: {
@@ -40,7 +40,7 @@ export default function SavedViews({ views, sessionsPath, workspaceId }: {
         {views.map((v) => (
           <div key={v.id} className="side-view">
             <Link href={`${sessionsPath}?${v.query}`} className={current === v.query ? "active" : ""} title={v.shared ? "Shared with the workspace" : "Only you see this view"}>
-              {v.shared ? <UsersIcon size={16} /> : <BookmarkIcon size={16} />}
+              {v.shared ? <ShareIcon size={16} /> : <BookmarkIcon size={16} />}
               <span className="side-view-name">{v.name}</span>
             </Link>
             {v.canDelete && (
