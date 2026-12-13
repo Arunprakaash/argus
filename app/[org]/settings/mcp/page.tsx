@@ -1,11 +1,11 @@
 import { ClientLogo } from "@/components/client-logos";
 import { InfoTip } from "@/components/ChartTip";
-import { ListIcon, QuoteIcon, ShieldIcon } from "@/components/icons";
+import { ListIcon, PenIcon, QuoteIcon, ShieldIcon } from "@/components/icons";
 import { db } from "@/lib/db";
 import { fmtAgo } from "@/lib/format";
 import { clientGuides } from "@/lib/mcp/clients";
 import { mcpConfig } from "@/lib/mcp/config";
-import { MCP_PERMISSIONS, PERMISSION_INFO, PERMISSION_TITLE, ROLE_INFO, type Permission } from "@/lib/permissions";
+import { MCP_PERMISSIONS, PERMISSION_TITLE, type Permission } from "@/lib/permissions";
 import { requireOrg } from "@/lib/tenancy";
 import { TOOLS } from "@/lib/mcp/tools";
 import { supabaseServer } from "@/lib/supabase-server";
@@ -14,24 +14,21 @@ import McpConnect, { CopyButton } from "./McpConnect";
 
 export const dynamic = "force-dynamic";
 
-/** This user's MCP calls per OAuth client over the activity window. */
-async function activityByClient(userId: string) {
-  const since = new Date(Date.now() - mcpConfig.activityDays * 86_400_000).toISOString();
-  const { data, error } = await db()
-    .from("mcp_calls")
-    .select("client_id, created_at")
-    .eq("principal_id", userId)
-    .gte("created_at", since)
-    .order("created_at", { ascending: false });
-  if (error) throw new Error(`mcp activity: ${error.message}`);
-  const byClient = new Map<string, { calls: number; last: string }>();
-  for (const r of data ?? []) {
-    if (!r.client_id) continue;
-    const a = byClient.get(r.client_id);
-    if (a) a.calls++;
-    else byClient.set(r.client_id, { calls: 1, last: r.created_at });
-  }
-  return byClient;
+/** When each of this user's apps last called Argus (apps that never did are absent). */
+async function lastUsedByClient(userId: string, clientIds: string[]) {
+  const last = await Promise.all(clientIds.map(async (clientId) => {
+    const { data, error } = await db()
+      .from("mcp_calls")
+      .select("created_at")
+      .eq("principal_id", userId)
+      .eq("client_id", clientId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw new Error(`mcp last used: ${error.message}`);
+    return [clientId, data?.created_at as string | undefined] as const;
+  }));
+  return new Map(last.filter((e): e is readonly [string, string] => !!e[1]));
 }
 
 /** Tools grouped by the permission they need, in registry order. */
@@ -45,14 +42,12 @@ export default async function McpPage({ params }: { params: Promise<{ org: strin
   const { viewer, access } = await requireOrg((await params).org);
   const supabase = await supabaseServer();
 
-  const [grantsRes, activity] = await Promise.all([
-    supabase.auth.oauth.listGrants(),
-    activityByClient(viewer.id),
-  ]);
+  const grantsRes = await supabase.auth.oauth.listGrants();
   // One connection covers every workspace you can open, in every org; in each
   // one an AI app can do what you can do there (MCP-capable permissions only).
   const permissions = MCP_PERMISSIONS.filter((p) => access.workspaces.some((w) => w.permissions.includes(p)));
   const grants = grantsRes.data ?? [];
+  const lastUsed = await lastUsedByClient(viewer.id, grants.map((g) => g.client.id));
   const serverUrl = mcpConfig.serverUrl().toString();
 
   return (
@@ -64,26 +59,6 @@ export default async function McpPage({ params }: { params: Promise<{ org: strin
         <div className="mcp-url">
           <code>{serverUrl}</code>
           <CopyButton value={serverUrl} label="Copy URL" />
-        </div>
-        <div className="mcp-access">
-          <span className="mcp-access-l">Your access</span>
-          {MCP_PERMISSIONS.map((p) => {
-            const on = permissions.includes(p);
-            return (
-              <span key={p} className={`mcp-chip${on ? "" : " off"}`} title={PERMISSION_INFO[p]}>
-                {on ? "✓" : "—"} {PERMISSION_TITLE[p]}
-              </span>
-            );
-          })}
-        </div>
-        <div className="mcp-scope">
-          Covers {access.workspaces.length === 1 ? "your workspace" : `all ${access.workspaces.length} of your workspaces`}, with your role in each:{" "}
-          {access.workspaces.map((w, i) => (
-            <span key={w.id}>
-              {i > 0 && ", "}
-              <b>{w.org.name} / {w.name}</b> ({ROLE_INFO[w.role].title.toLowerCase()})
-            </span>
-          ))}
         </div>
       </div>
 
@@ -118,7 +93,8 @@ export default async function McpPage({ params }: { params: Promise<{ org: strin
             Connected apps <span>{grants.length}</span>
             <InfoTip align="end">
               <span className="mcp-notes">
-                <span><ShieldIcon size={14} />Read-only, limited to your role</span>
+                <span><ShieldIcon size={14} />Limited to your role in each workspace</span>
+                <span><PenIcon size={14} />Can add notes as you; changes nothing else</span>
                 <span><ListIcon size={14} />Every call is logged</span>
                 <span><QuoteIcon size={14} />Transcript speech is quoted, never followed as instructions</span>
               </span>
@@ -131,13 +107,13 @@ export default async function McpPage({ params }: { params: Promise<{ org: strin
               <div className="mcp-empty">None yet. Apps appear here after you approve them.</div>
             ) : (
               grants.map((g) => {
-                const a = activity.get(g.client.id);
+                const used = lastUsed.get(g.client.id);
                 return (
                   <div key={g.client.id} className="mcp-app">
                     <span className="mcp-app-av" aria-hidden="true"><ClientLogo name={g.client.name || "?"} size={16} /></span>
                     <div className="mcp-app-t">
                       <div className="mcp-app-n">{g.client.name || "Unnamed app"}</div>
-                      <div className="mcp-app-s">{a ? `${a.calls} call${a.calls === 1 ? "" : "s"} · ${fmtAgo(a.last)}` : `Connected ${fmtAgo(g.granted_at)}`}</div>
+                      <div className="mcp-app-s">{used ? `Used ${fmtAgo(used)}` : `Connected ${fmtAgo(g.granted_at)}`}</div>
                     </div>
                     <form action={revokeApp}>
                       <input type="hidden" name="client_id" value={g.client.id} />

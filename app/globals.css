@@ -1449,12 +1449,6 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--focus
 .mcp-url { display: flex; align-items: stretch; gap: 8px; }
 .mcp-url code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; font-family: var(--mono); font-size: 14px; padding: 9px 12px; background: var(--panel); border: 1px solid var(--border); }
 .mcp-copy { gap: 6px; }
-.mcp-access { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.mcp-access-l { font-size: 12px; font-weight: 600; color: var(--muted); margin-right: 4px; }
-.mcp-scope { font-size: 12px; line-height: 1.6; color: var(--muted); }
-.mcp-scope b { font-weight: 600; color: var(--text); }
-.mcp-chip { font-size: 12px; font-weight: 500; padding: 3px 9px; border: 1px solid var(--border-strong); background: var(--bg); cursor: help; }
-.mcp-chip.off { color: var(--muted-2); border-style: dashed; background: none; }
 
 .mcp-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
 .mcp-tile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px; border: 1px solid var(--border); background: var(--surface); text-align: left; font: inherit; color: var(--text); cursor: pointer; transition: border-color .12s, background .12s; }
