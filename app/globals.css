@@ -517,6 +517,11 @@ audio { width: 100%; margin-top: 4px; }
   border: 1px solid var(--border-strong); overflow: hidden;
 }
 .filter-pills { display: flex; flex-wrap: wrap; }
+.issue-chips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+/* The issues dropdown, sized and lit like the pills beside it. */
+.issue-filter { display: flex; }
+.issue-filter .sel { height: auto; min-height: 36px; font-size: 12px; font-weight: 500; background: var(--bg); color: var(--muted); }
+.issue-filter[data-on="true"] .sel { background: var(--panel-2); color: var(--text); font-weight: 600; }
 .pill {
   padding: 0 14px; border: none; border-right: 1px solid var(--border-strong);
   background: var(--bg); font-size: 12px; font-weight: 500; color: var(--muted);

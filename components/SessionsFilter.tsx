@@ -8,7 +8,9 @@ import SessionsTable from "@/components/SessionsTable";
 import Pager from "@/components/Pager";
 import type { SessionRow } from "@/lib/data";
 import { useWorkspace } from "./workspace-context";
-import { useTerms } from "./agent-profile-context";
+import { useAgentProfile, useTerms } from "./agent-profile-context";
+import Select from "./Select";
+import { ANY_ISSUE, issuesFor, parseIssueFilter } from "@/lib/issues";
 import SaveViewButton from "./SaveViewButton";
 import DateRangeFilter from "./DateRangeFilter";
 
@@ -108,6 +110,13 @@ export default function SessionsFilter({
 
   const q = params.get("q") ?? "";
   const status = params.get("status") ?? "";
+  const issue = parseIssueFilter(params.get("issue")) ?? "";
+  const profile = useAgentProfile();
+  const issueOptions = [
+    { value: "", label: "All sessions" },
+    { value: ANY_ISSUE, label: "Any issue" },
+    ...issuesFor(profile).map((i) => ({ value: i.key, label: i.label })),
+  ];
 
   const [nlResults, setNlResults] = useState<SemanticResult[] | null>(null);
   const [nlQuery, setNlQuery] = useState("");
@@ -267,6 +276,9 @@ export default function SessionsFilter({
           </div>
 
           <DateRangeFilter defaultPeriod="all" navigate={(href) => startTransition(() => router.push(href))} />
+          <div className="issue-filter" data-on={issue !== ""}>
+            <Select label="Issues" value={issue} options={issueOptions} onChange={(v) => push({ issue: v })} />
+          </div>
           <SaveViewButton />
           {nlResults === null && <Pager page={page} total={total} totalPages={totalPages} />}
         </div>
