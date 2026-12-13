@@ -65,6 +65,12 @@ export function glossary(): string {
     "Each workspace's agent profile names its agent's tools, how they read, and which ones raise a flag. " +
       "get_timeline shows tool calls by those names; list_flags shows the flags they raised.",
     "",
+    "## Behaviour flags",
+    "Raised by rules from what the agent did, no AI judgement; list_flags returns them with the tool flags.",
+    "- `closed_early`: the agent called its completion tool with something unfinished and was sent back. `data.output` is the tool's reply.",
+    "- `talked_over`: the agent spoke over the person. `data.kind` is `overlap` (they were mid-sentence) or `cut_in` " +
+      "(the agent spoke into their pause and was cut short as they carried on); `data.agent_said` is what it said.",
+    "",
     "## Moments",
     `\`t\` is seconds from the session's start. A session \`url\` with \`?${MOMENT_PARAM}=<seconds>\` opens the replay at that moment; ` +
       "flags and notes pinned to a moment come with such a link.",

@@ -50,7 +50,7 @@ export default async function SessionsPage({
         total={stats.total}
         completed={stats.completed}
         abandoned={stats.abandoned}
-        withIssues={stats.withIssues}
+        missedQuestions={stats.missedQuestions}
         avgDuration={stats.avgDurationSec != null ? fmtDuration(stats.avgDurationSec) : "—"}
         cost={stats.cost}
         responseP50={responseTime?.p50 ?? null}

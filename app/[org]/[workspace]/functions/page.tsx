@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ArrowRightIcon, BoltIcon, CheckIcon, FlagIcon, QueueIcon, ScaleIcon, StopIcon } from "@/components/icons";
+import { ArrowRightIcon, BoltIcon, CheckIcon, QueueIcon, ScaleIcon, StopIcon } from "@/components/icons";
 import { db } from "@/lib/db";
 import { allRows } from "@/lib/db-pages";
 import { fmtAgo } from "@/lib/format";
@@ -17,7 +17,6 @@ const WINDOW_DAYS = 7;
 
 const CHECKS: { kind: string; label: string; icon: ReactNode }[] = [
   { kind: "coverage_recheck", label: "Coverage re-check", icon: <ScaleIcon size={16} /> },
-  { kind: "issue_detection", label: "Issue detection", icon: <FlagIcon size={16} /> },
   { kind: "completion", label: "Completion", icon: <CheckIcon size={16} /> },
 ];
 

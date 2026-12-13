@@ -10,7 +10,7 @@ import { CopyIcon, KeyIcon, MailIcon, PlusIcon, SearchIcon, WebhookIcon } from "
 import { fmtAgo } from "@/lib/format";
 import { mcpSettingsPath } from "@/lib/slug";
 import {
-  NOTIFY_EVENTS,
+  type NotifyEvent,
   type ApiKeyRow,
   type EmailSettings,
   type GenericWebhookSettings,
@@ -115,7 +115,7 @@ export default function IntegrationsClient({
   livekitPlans,
   semanticSearch: initialSemantic,
   apiKeys: initialApiKeys,
-  hasJudge,
+  events,
 }: {
   /** This org's workspaces you're in, for the picker. */
   workspaces: WorkspaceOption[];
@@ -127,8 +127,8 @@ export default function IntegrationsClient({
   livekitPlans: { id: string; name: string }[];
   semanticSearch: SemanticSearchSettings;
   apiKeys: ApiKeyRow[];
-  /** The workspace's agent has a coverage judge, so "Judge disagrees" can fire. */
-  hasJudge: boolean;
+  /** The alert events this workspace's agent can raise (see notifyEventsFor). */
+  events: NotifyEvent[];
 }) {
   const ws = useWorkspace();
   const [channels, setChannels] = useState<Record<ChannelId, Channel>>({
@@ -213,7 +213,7 @@ export default function IntegrationsClient({
               </tr>
             </thead>
             <tbody>
-              {NOTIFY_EVENTS.filter((ev) => ev.key !== "judge_disagree" || hasJudge).map((ev) => (
+              {events.map((ev) => (
                 <tr key={ev.key}>
                   <th scope="row" title={ev.detail}>{ev.label}</th>
                   {CHANNEL_IDS.map((id) => {

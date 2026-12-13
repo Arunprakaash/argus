@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import type { CostSummary } from "@/lib/pricing";
 import { fmtUsd, USAGE_TYPE_LABEL } from "@/lib/cost";
-import { useTerms } from "./agent-profile-context";
+import { useAgentProfile, useTerms } from "./agent-profile-context";
 
 function InfoIcon() {
   return (
@@ -51,20 +51,26 @@ function Label({ children, tip, tipAlign }: { children: string; tip?: React.Reac
 }
 
 export default function DashboardStrip({
-  total, completed, abandoned, withIssues, avgDuration,
+  total, completed, abandoned, missedQuestions, avgDuration,
   cost, responseP50, responseP90, responseHref,
 }: {
-  total: number; completed: number; abandoned: number; withIssues: number;
+  total: number; completed: number; abandoned: number; missedQuestions: number;
   avgDuration: string; cost: CostSummary;
   responseP50?: number | null; responseP90?: number | null; responseHref: string;
 }) {
   const { person } = useTerms();
+  const { coverage } = useAgentProfile();
   return (
     <div className="stats-strip" style={{ marginBottom: 18 }}>
       <div className="stat-tile"><Label>Total</Label><div className="st-v">{total}</div></div>
       <div className="stat-tile"><Label>Completed</Label><div className="st-v">{completed}</div></div>
       <div className="stat-tile"><Label>Abandoned</Label><div className="st-v">{abandoned}</div></div>
-      <div className="stat-tile"><Label>With issues</Label><div className="st-v">{withIssues}</div></div>
+      {coverage && (
+        <div className="stat-tile">
+          <Label tip="Completed sessions where the agent never asked one of the fixed questions.">Missed questions</Label>
+          <div className="st-v">{missedQuestions}</div>
+        </div>
+      )}
       <div className="stat-tile"><Label>Avg duration</Label><div className="st-v">{avgDuration}</div></div>
       <div className="stat-tile">
         <Label tip={<CostTip cost={cost} />} tipAlign="end">Cost</Label>

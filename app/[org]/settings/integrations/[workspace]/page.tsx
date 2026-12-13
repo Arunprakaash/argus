@@ -7,6 +7,7 @@ import {
   getAgentProfile,
 } from "@/lib/settings";
 import { listApiKeys } from "@/lib/api-key";
+import { notifyEventsFor } from "@/lib/integration-types";
 import { getPriceCatalog } from "@/lib/pricing";
 import { PERMISSIONS } from "@/lib/permissions";
 import { can, requireWorkspace } from "@/lib/tenancy";
@@ -51,7 +52,7 @@ export default async function IntegrationsPage({ params }: { params: Promise<{ o
       livekitPlans={catalog?.plans ?? []}
       semanticSearch={semanticSearch}
       apiKeys={apiKeys}
-      hasJudge={profile.coverage && !!profile.judge}
+      events={notifyEventsFor(profile)}
     />
     </WorkspaceProvider>
   );

@@ -3,7 +3,8 @@
 import { LocalTime } from "@/components/timezone";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
-import { statusBadgeClass, severityClass, fmtDuration, titleCase } from "@/lib/format";
+import { statusBadgeClass, fmtDuration, fmtTimecode, titleCase } from "@/lib/format";
+import { SIGNAL_FLAGS } from "@/lib/signals";
 import { useSetBreadcrumbTail } from "./breadcrumb-context";
 import NotesPanel, { type NoteViewer } from "./NotesPanel";
 import { NoteMomentsProvider } from "./note-moments";
@@ -169,15 +170,20 @@ export default function SessionView({
   const s = data.session;
   const coverage = data.analyses["coverage_recheck"]?.verdict;
   const completion = data.analyses["completion"]?.verdict;
-  const issues = data.analyses["issue_detection"]?.verdict;
   const quality = data.analyses["quality"]?.verdict;
   const fixedQuestions: string[] = s.fixed_questions ?? [];
   // What this workspace's agent profile makes meaningful: the coverage re-check
-  // needs fixed questions; the judge verdict needs coverage plus a judge tool.
+  // needs fixed questions; closing early needs a completion tool.
   const profile = useAgentProfile();
-  const { Person, person } = useTerms();
+  const { Person, person, agent } = useTerms();
   const hasCoverage = profile.coverage && fixedQuestions.length > 0;
-  const hasJudge = hasCoverage && !!profile.judge;
+  const hasCompletionTool = !!profile.completion;
+  // Rule-based flags (closed early, talked over) get their own card; the rest stay under flags.
+  const signalTypes: string[] = Object.values(SIGNAL_FLAGS);
+  const signals = data.flags.filter((f: any) => signalTypes.includes(f.type));
+  const otherFlags = data.flags.filter((f: any) => !signalTypes.includes(f.type));
+  const countOf = (type: string) => signals.filter((f: any) => f.type === type).length;
+  const secondsIn = (iso: string) => (new Date(iso).getTime() - new Date(s.started_at).getTime()) / 1000;
   const tabs = useMemo(() => TABS.filter((t) => t !== "Questions" || fixedQuestions.length > 0), [fixedQuestions.length]);
   const modelUsage: any[] = s.metrics?.model_usage ?? [];
   const cost: CostSummary | undefined = data.cost;
@@ -218,14 +224,6 @@ export default function SessionView({
     return () => window.removeEventListener("keydown", handler);
   }, [tabs]);
 
-  const judge =
-    coverage?.agreesWithAgent === true ? "✓ Correct"
-    : coverage?.agreesWithAgent === false ? "✗ Disagreed"
-    : "—";
-  const agreeClass =
-    coverage?.agreesWithAgent === true ? "green"
-    : coverage?.agreesWithAgent === false ? "red" : "gray";
-
   return (
     <PlayerProvider onReveal={showTranscript}>
     <NoteMomentsProvider>
@@ -251,10 +249,10 @@ export default function SessionView({
 
       {/* Verdict strip */}
       <div className="verdict-strip">
-        {hasJudge && <Tile label="Judge" value={judge} />}
         {hasCoverage && <Tile label="Coverage" value={coverage ? `${askedCount}/${fixedQuestions.length}` : "—"} />}
-        <Tile label="Issues" value={issues?.findings?.length ?? "—"} />
-        <Tile label="Flags" value={data.flags.length} />
+        {hasCompletionTool && <Tile label="Closed early" value={completion ? countOf(SIGNAL_FLAGS.closedEarly) : "—"} />}
+        <Tile label="Talked over" value={completion ? countOf(SIGNAL_FLAGS.talkedOver) : "—"} />
+        <Tile label="Flags" value={otherFlags.length} />
         <Tile label="Duration" value={fmtDuration(s.duration_sec)} />
         <Tile label="Completion" value={completion?.cleanlyCompleted ? "Clean" : titleCase(s.completion_reason)} />
       </div>
@@ -297,13 +295,10 @@ export default function SessionView({
         {/* ── Analysis ───────────────────────────────────────── */}
         {tab === "Analysis" && (
           <div className="analysis-grid">
-            {/* Coverage (and the agent's own judge, when it has one) */}
+            {/* Coverage */}
             {hasCoverage && (
-            <div className={`card an-card${coverage?.agreesWithAgent === false || missing.length > 0 ? " an-warn" : " an-ok"}`}>
-              <div className="card-h">
-                {hasJudge ? <>Coverage &amp; judge</> : "Coverage"}
-                {hasJudge && <span className={`badge ${agreeClass}`}>{judge}</span>}
-              </div>
+            <div className={`card an-card${missing.length > 0 ? " an-warn" : " an-ok"}`}>
+              <div className="card-h">Coverage</div>
               <div className="card-b">
                 {!coverage ? <div className="muted">Pending analysis…</div> : (
                   <>
@@ -314,17 +309,9 @@ export default function SessionView({
                       </div>
                       <div className="an-checks">
                         <div className="an-check-row">
-                          <span className="an-dot" data-ok={!coverage.ourMissingDetected} />
-                          <span>Re-check: {coverage.ourMissingDetected ? <span className="an-warn-t">{missing.length} missing</span> : "all covered"}</span>
+                          <span className="an-dot" data-ok={missing.length === 0} />
+                          <span>{missing.length ? <span className="an-warn-t">{missing.length} not asked</span> : "All asked"}</span>
                         </div>
-                        {hasJudge && (
-                          <div className="an-check-row">
-                            <span className="an-dot" data-ok={coverage.agentDetectedMissing === false} />
-                            <span>Agent judge: {coverage.agentDetectedMissing === null ? "no verdict"
-                              : coverage.agentDetectedMissing ? <span className="an-warn-t">flagged gaps</span>
-                              : "all covered"}</span>
-                          </div>
-                        )}
                       </div>
                     </div>
                     {missing.length > 0 && (
@@ -365,44 +352,47 @@ export default function SessionView({
               </div>
             </div>
 
-            {/* Issues — full width, prominent */}
-            <div className={`card an-card span2${issues?.findings?.length ? " an-issues" : " an-ok"}`}>
+            {/* Conversation: rule-based signals from what the agent did */}
+            <div className={`card an-card span2${signals.length ? " an-warn" : " an-ok"}`}>
               <div className="card-h">
-                Detected issues
-                {issues?.findings?.length
-                  ? <span className="badge amber">{issues.findings.length}</span>
-                  : <span className="badge green">none</span>}
+                Conversation
+                {completion && (signals.length
+                  ? <span className="badge amber">{signals.length}</span>
+                  : <span className="badge green">none</span>)}
               </div>
               <div className="card-b">
-                {!issues ? <div className="muted">Pending analysis…</div>
-                  : issues.findings?.length === 0
-                  ? <div className="an-clear">No issues detected in this session.</div>
-                  : <div className="findings-grid">
-                    {issues.findings.map((f: any, i: number) => (
-                      <div className="finding-card" key={i}>
-                        <div className="row" style={{ marginBottom: 6 }}>
-                          <span className={`badge ${severityClass(f.severity)}`}>{f.severity}</span>
-                          <strong style={{ fontSize: 13 }}>{titleCase(f.category)}</strong>
-                        </div>
-                        <div className="ev">{f.evidence}</div>
+                {!completion ? <div className="muted">Pending analysis…</div>
+                  : signals.length === 0
+                  ? <div className="an-clear">The {agent} didn&apos;t talk over the {person}{hasCompletionTool ? " or try to close early" : ""}.</div>
+                  : signals.map((f: any) => (
+                    <div className="finding" key={f.id}>
+                      <div className="row">
+                        <span className="badge">{titleCase(f.type)}</span>
+                        <span className="muted mono">{fmtTimecode(secondsIn(f.ts))}</span>
+                        {f.data?.kind && (
+                          <span className="muted">
+                            {f.data.kind === "overlap" ? `while the ${person} was speaking` : `in the ${person}'s pause, then cut short`}
+                          </span>
+                        )}
                       </div>
-                    ))}
-                  </div>}
+                      {f.data?.agent_said && <div className="ev">{f.data.agent_said}</div>}
+                    </div>
+                  ))}
               </div>
             </div>
 
             {/* Flags */}
-            <div className={`card an-card span2${data.flags.length ? " an-warn" : " an-ok"}`}>
+            <div className={`card an-card span2${otherFlags.length ? " an-warn" : " an-ok"}`}>
               <div className="card-h">
                 Behavioral flags
-                {data.flags.length
-                  ? <span className="badge amber">{data.flags.length}</span>
+                {otherFlags.length
+                  ? <span className="badge amber">{otherFlags.length}</span>
                   : <span className="badge green">none</span>}
               </div>
               <div className="card-b">
-                {data.flags.length === 0
+                {otherFlags.length === 0
                   ? <div className="an-clear">No behavioral flags raised.</div>
-                  : data.flags.map((f: any) => (
+                  : otherFlags.map((f: any) => (
                     <div className="finding" key={f.id}>
                       <div className="row">
                         <span className="badge">{titleCase(f.type)}</span>

@@ -15,19 +15,6 @@ export function statusBadgeClass(status: string): string {
   }
 }
 
-export function severityClass(sev?: string): string {
-  switch ((sev || "").toLowerCase()) {
-    case "high":
-      return "red";
-    case "medium":
-      return "amber";
-    case "low":
-      return "gray";
-    default:
-      return "gray";
-  }
-}
-
 export function fmtDuration(sec?: number | null): string {
   if (!sec && sec !== 0) return "—";
   const m = Math.floor(sec / 60);

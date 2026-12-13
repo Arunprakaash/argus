@@ -1,24 +1,16 @@
-export type NotifyOn = {
-  issues: boolean;
-  judge_disagree: boolean;
-  abandoned: boolean;
-  proctoring: boolean;
-};
+import type { AgentProfile } from "../supabase/functions/_shared/agent-profile";
+import type { NotifyOn } from "../supabase/functions/_shared/alert";
+import { NOTIFY_EVENTS, notifyOn } from "../supabase/functions/_shared/alert";
 
-/** Alert events, in display order. `label` is the row name; `detail` is the tooltip. */
-export const NOTIFY_EVENTS: { key: keyof NotifyOn; label: string; detail: string }[] = [
-  { key: "issues", label: "Issues found", detail: "Issue detection found a problem in the session" },
-  { key: "judge_disagree", label: "Judge disagrees", detail: "The coverage re-check disagrees with the agent" },
-  { key: "abandoned", label: "Not completed", detail: "Session abandoned or not completed cleanly" },
-  { key: "proctoring", label: "Proctoring flag", detail: "Vision proctoring flagged the person on camera" },
-];
+// Shared with the analyze function, which sends the alerts.
+export { DEFAULT_NOTIFY_ON, NOTIFY_EVENTS, type NotifyKey, type NotifyOn } from "../supabase/functions/_shared/alert";
 
-export const DEFAULT_NOTIFY_ON: NotifyOn = {
-  issues: true,
-  judge_disagree: true,
-  abandoned: true,
-  proctoring: true,
-};
+export type NotifyEvent = (typeof NOTIFY_EVENTS)[number];
+
+/** The alert events a workspace's agent can raise. */
+export function notifyEventsFor(p: Pick<AgentProfile, "coverage" | "completion">): NotifyEvent[] {
+  return NOTIFY_EVENTS.filter((ev) => !ev.needs || !!p[ev.needs]);
+}
 
 export type SlackSettings = {
   webhook_url: string;
@@ -60,16 +52,12 @@ export type ApiKeyRow = {
   scopes: string[];
 };
 
-function mergeNotifyOn(partial?: Partial<NotifyOn>): NotifyOn {
-  return { ...DEFAULT_NOTIFY_ON, ...(partial ?? {}) };
-}
-
 export function parseSlackSettings(value: unknown): SlackSettings {
   const v = (value ?? {}) as Partial<SlackSettings>;
   return {
     webhook_url: v.webhook_url ?? "",
     enabled: v.enabled ?? false,
-    notify_on: mergeNotifyOn(v.notify_on),
+    notify_on: notifyOn(v.notify_on),
   };
 }
 
@@ -78,7 +66,7 @@ export function parseEmailSettings(value: unknown): EmailSettings {
   return {
     enabled: v.enabled ?? false,
     to: v.to ?? "",
-    notify_on: mergeNotifyOn(v.notify_on),
+    notify_on: notifyOn(v.notify_on),
   };
 }
 
@@ -87,7 +75,7 @@ export function parseGenericWebhookSettings(value: unknown): GenericWebhookSetti
   return {
     enabled: v.enabled ?? false,
     url: v.url ?? "",
-    notify_on: mergeNotifyOn(v.notify_on),
+    notify_on: notifyOn(v.notify_on),
   };
 }
 

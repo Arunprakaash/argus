@@ -5,7 +5,31 @@
 // Shared by the analyze Edge Function (real alerts) and the Next.js app (test
 // sends), so it must stay dependency-free and valid in both Node and Deno.
 
-export type AlertIssue = { severity: string; category: string; evidence: string };
+/**
+ * What a channel can be alerted about, in display order. `label` names the row;
+ * `detail` is its tooltip; `needs` is the agent profile setting the event comes
+ * from, so it is offered only when that is on.
+ */
+export const NOTIFY_EVENTS = [
+  { key: "missed_questions", label: "Questions missed", detail: "Completed, but a fixed question was never asked", needs: "coverage" },
+  { key: "closed_early", label: "Tried to close early", detail: "The agent tried to wrap up with something unfinished and was sent back", needs: "completion" },
+  { key: "abandoned", label: "Not completed", detail: "Session abandoned or not completed cleanly", needs: null },
+  { key: "proctoring", label: "Proctoring flag", detail: "Vision proctoring flagged the person on camera", needs: null },
+] as const;
+
+export type NotifyKey = (typeof NOTIFY_EVENTS)[number]["key"];
+export type NotifyOn = Record<NotifyKey, boolean>;
+
+/** For a channel that hasn't chosen. Closed early is off: the agent recovers from most attempts. */
+export const DEFAULT_NOTIFY_ON: NotifyOn = { missed_questions: true, closed_early: false, abandoned: true, proctoring: true };
+
+/** A channel's stored choices over the defaults; keys from older versions are dropped. */
+export function notifyOn(stored: unknown): NotifyOn {
+  const v = (typeof stored === "object" && stored !== null ? stored : {}) as Record<string, unknown>;
+  const out = { ...DEFAULT_NOTIFY_ON };
+  for (const k of Object.keys(out) as NotifyKey[]) if (typeof v[k] === "boolean") out[k] = v[k] as boolean;
+  return out;
+}
 
 export type Alert = {
   /** The person on the call, if known. */
@@ -18,9 +42,10 @@ export type Alert = {
   startedAt?: string | null;
   durationSec?: number | null;
   /** Why this alert fired; a reason is null when it isn't part of this alert. */
-  issues: AlertIssue[] | null;
-  /** The agent's own coverage judge disagreed with the re-check. */
+  /** Completed, but these fixed questions were never asked. */
   coverage: { missing: string[] } | null;
+  /** Each time the agent tried to close too early and was sent back. */
+  closedEarly: { atSec: number | null }[] | null;
   notCompleted: { reason: string } | null;
   proctoring: { type: string; atSec: number | null }[] | null;
   dashboardUrl: string | null;
@@ -30,7 +55,7 @@ export type Alert = {
 };
 
 const MAX_ITEMS = 5;
-const MAX_EVIDENCE = 280;
+const MAX_QUESTION = 280;
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const words = (s: string) => cap(s.replace(/_/g, " ").trim());
@@ -79,8 +104,8 @@ const who = (a: Alert) => a.name?.trim() || `Unknown ${a.terms.person}`;
 export function alertSummary(a: Alert): string {
   const parts: string[] = [];
   if (a.proctoring?.length) parts.push(plural(a.proctoring.length, "proctoring flag"));
-  if (a.issues?.length) parts.push(plural(a.issues.length, "issue"));
-  if (a.coverage) parts.push(a.coverage.missing.length ? `${plural(a.coverage.missing.length, "question")} not asked` : "coverage judge disagreed");
+  if (a.coverage?.missing.length) parts.push(`${plural(a.coverage.missing.length, "question")} not asked`);
+  if (a.closedEarly?.length) parts.push(`tried to close early${a.closedEarly.length > 1 ? ` ${a.closedEarly.length} times` : ""}`);
   if (a.notCompleted) parts.push("not completed cleanly");
   return parts.join(", ") || "needs review";
 }
@@ -110,19 +135,19 @@ function sections(a: Alert): Section[] {
         `${g.label}, ${g.count === 1 ? "once" : `${g.count} times`}${g.times.length ? ` at ${g.times.slice(0, 8).join(", ")}${g.times.length > 8 ? ", …" : ""} into the call` : ""}`),
     });
   }
-  if (a.issues?.length) {
-    out.push({
-      title: `Issues: ${a.issues.length}`,
-      lines: a.issues.slice(0, MAX_ITEMS).map((i) => `${cap(i.severity)} · ${words(i.category)}: ${clip(i.evidence, MAX_EVIDENCE)}`)
-        .concat(a.issues.length > MAX_ITEMS ? [`and ${a.issues.length - MAX_ITEMS} more`] : []),
-    });
-  }
-  if (a.coverage) {
+  if (a.coverage?.missing.length) {
     const { missing } = a.coverage;
     out.push({
-      title: missing.length ? `Coverage: ${plural(missing.length, "question")} not asked` : "Coverage: the agent's judge disagreed",
-      lines: missing.slice(0, MAX_ITEMS).map((q) => clip(q, MAX_EVIDENCE))
+      title: `Questions not asked: ${missing.length}`,
+      lines: missing.slice(0, MAX_ITEMS).map((q) => clip(q, MAX_QUESTION))
         .concat(missing.length > MAX_ITEMS ? [`and ${missing.length - MAX_ITEMS} more`] : []),
+    });
+  }
+  if (a.closedEarly?.length) {
+    const times = a.closedEarly.flatMap((c) => (c.atSec != null ? [clock(c.atSec)] : []));
+    out.push({
+      title: `Tried to close early: ${a.closedEarly.length === 1 ? "once" : `${a.closedEarly.length} times`}`,
+      lines: [`Sent back to finish${times.length ? ` at ${times.join(", ")} into the call` : ""}`],
     });
   }
   if (a.notCompleted) out.push({ title: "Not completed cleanly", lines: [`Reason: ${a.notCompleted.reason.replace(/_/g, " ")}`] });
@@ -198,8 +223,8 @@ export function sampleAlert(terms: Alert["terms"], dashboardUrl: string | null):
     interviewType: "technical",
     startedAt: new Date().toISOString(),
     durationSec: 1124,
-    issues: [{ severity: "medium", category: "repeated_question", evidence: "Asked about the notice period twice, at 4:10 and again at 9:32." }],
-    coverage: null,
+    coverage: { missing: ["Describe a time you had to deliver under a tight deadline."] },
+    closedEarly: [{ atSec: 803.2 }],
     notCompleted: null,
     proctoring: [
       { type: "vision_multiple_faces", atSec: 345.9 },
