@@ -1,3 +1,4 @@
+import { parseIssueFilter } from "@/lib/issues";
 import { listSessions, getDashboardStats, getResponseTimeStats } from "@/lib/data";
 import { PAGE_SIZE } from "@/lib/paging";
 import { getSemanticSearchSettings } from "@/lib/settings";
@@ -22,6 +23,7 @@ export default async function SessionsPage({
 }) {
   const [{ org, workspace }, sp] = await Promise.all([params, searchParams]);
   const { page: pageParam, q, status } = sp;
+  const issue = parseIssueFilter(sp.issue);
   const { ws } = await requireWorkspace(org, workspace);
   const page = Math.max(1, Number(pageParam ?? 1));
 
@@ -29,7 +31,7 @@ export default async function SessionsPage({
   const range = rangeFilter(sp, tz, "all");
 
   const [{ sessions, total }, stats, semanticSearch, responseTime] = await Promise.all([
-    listSessions(ws.id, { page, q, status, ...range, tz }),
+    listSessions(ws.id, { page, q, status, issue, ...range, tz }),
     // Strip follows the date filter so its totals match the table.
     getDashboardStats(ws.id, { ...range, tz }),
     getSemanticSearchSettings(ws.id),

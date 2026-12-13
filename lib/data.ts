@@ -6,6 +6,8 @@ import { env } from "./env";
 import { priceUsage, usageFromLiveKit, type CostSummary } from "./pricing";
 import { getAgentProfile, getLiveKitSettings } from "./settings";
 import { toolLabel } from "./agent-profile";
+import { ANY_ISSUE, issueCounts, type IssueCounts, type IssueFilter } from "./issues";
+import { SIGNAL_FLAGS } from "./signals";
 import { LIVE_IDLE_MS, liveCutoffIso } from "./live";
 import { resolveWindow, type TimeWindow, type WindowFilter } from "./tz";
 import { signInterviewRecording } from "./interview-recording";
@@ -34,6 +36,8 @@ export type SessionRow = {
   created_at: string;
   note_count: number;
   flag_count: number;
+  /** What's wrong with it, by kind (see lib/issues.ts). */
+  issues: IssueCounts;
 };
 
 export type DashboardStats = {
@@ -65,6 +69,8 @@ export type SessionFilters = WindowFilter & {
   /** Only sessions with at least one flag (of `flagType`, when set). */
   withFlags?: boolean;
   flagType?: string;
+  /** Only sessions with this issue, or with any issue. */
+  issue?: IssueFilter;
   /** Reviewer's IANA timezone; "today" means their local day. */
   tz?: string;
 };
@@ -72,6 +78,41 @@ export type SessionFilters = WindowFilter & {
 // PostgREST `or=(...)` uses commas/parens as syntax — strip them from user input.
 function sanitizeSearch(q: string): string {
   return q.replace(/[,()%*\\]/g, " ").trim();
+}
+
+/** A PostgREST filter: column, operator, value. */
+type Filter = [column: string, op: string, value: string];
+
+/** Embedded analyses narrowed to a coverage re-check that found unasked questions. */
+const missedFilters = (alias: string): Filter[] => [
+  [`${alias}.kind`, "eq", "coverage_recheck"],
+  [`${alias}.status`, "eq", "done"],
+  [`${alias}.verdict->missing`, "neq", "[]"],
+];
+const SIGNAL_TYPES = `(${Object.values(SIGNAL_FLAGS).join(",")})`;
+
+/**
+ * The extra embeds and filters for an issue filter. Missed questions only
+ * count on completed sessions, as in dashboard_stats; "any" is a flag of any
+ * kind or that.
+ */
+function issueQuery(issue: IssueFilter | undefined): { join: string; filters: Filter[]; or?: string } {
+  switch (issue) {
+    case undefined:
+      return { join: "", filters: [] };
+    case "missed_questions":
+      return { join: ", issue_match:analyses!inner(kind)", filters: [["status", "eq", "completed"], ...missedFilters("issue_match")] };
+    case "other_flags":
+      return { join: ", issue_match:flags!inner(type)", filters: [["issue_match.type", "not.in", SIGNAL_TYPES]] };
+    case ANY_ISSUE:
+      return {
+        join: ", any_flag:flags(id), any_missed:analyses(id)",
+        filters: missedFilters("any_missed"),
+        or: "any_flag.not.is.null,and(any_missed.not.is.null,status.eq.completed)",
+      };
+    default:
+      return { join: ", issue_match:flags!inner(type)", filters: [["issue_match.type", "eq", issue]] };
+  }
 }
 
 export async function listSessions(
@@ -82,14 +123,18 @@ export async function listSessions(
   const from = filters.offset ?? (page - 1) * pageSize;
   const to = from + pageSize - 1;
   const flagJoin = filters.withFlags || filters.flagType ? ", matched_flags:flags!inner(type)" : "";
+  const issue = issueQuery(filters.issue);
 
   let query = db()
     .from("sessions")
     .select(
-      `id, room_name, status, completion_reason, candidate_name, agent_name, interview_type, started_at, ended_at, duration_sec, created_at, annotations(count), flags(count)${flagJoin}`,
+      "id, room_name, status, completion_reason, candidate_name, agent_name, interview_type, started_at, ended_at, duration_sec, created_at, " +
+        `annotations(count), issue_flags:flags(type), coverage:analyses(missing:verdict->missing)${flagJoin}${issue.join}`,
       { count: "exact" },
     )
     .eq("workspace_id", ws)
+    .eq("coverage.kind", "coverage_recheck")
+    .eq("coverage.status", "done")
     .order("created_at", { ascending: false })
     .range(from, to);
 
@@ -109,19 +154,25 @@ export async function listSessions(
   if (win.from) query = query.gte("created_at", win.from.toISOString());
   if (win.to) query = query.lte("created_at", win.to.toISOString());
   if (filters.flagType) query = query.eq("matched_flags.type", filters.flagType);
+  for (const [column, op, value] of issue.filters) query = query.filter(column, op, value);
+  if (issue.or) query = query.or(issue.or);
 
   const { data, count, error } = await query;
   if (error) throw new Error(`listSessions: ${error.message}`);
   const sessions: SessionRow[] = (data ?? []).map((row) => {
-    const { annotations, flags, matched_flags: _matched, ...session } = row as unknown as Record<string, unknown> & {
-      annotations?: { count: number }[];
-      flags?: { count: number }[];
-      matched_flags?: unknown;
-    };
+    const { annotations, issue_flags, coverage, matched_flags: _m, issue_match: _i, any_flag: _f, any_missed: _a, ...session } =
+      row as unknown as Record<string, unknown> & {
+        annotations?: { count: number }[];
+        issue_flags?: { type: string }[];
+        coverage?: { missing: unknown }[];
+      };
+    const flagTypes = (issue_flags ?? []).map((f) => f.type);
+    const missing = coverage?.[0]?.missing;
     return {
-      ...(session as unknown as Omit<SessionRow, "note_count" | "flag_count">),
+      ...(session as unknown as Omit<SessionRow, "note_count" | "flag_count" | "issues">),
       note_count: annotations?.[0]?.count ?? 0,
-      flag_count: flags?.[0]?.count ?? 0,
+      flag_count: flagTypes.length,
+      issues: issueCounts({ status: String(session.status), flagTypes, missing: Array.isArray(missing) ? missing.length : 0 }),
     };
   });
   return { sessions, total: count ?? 0 };
