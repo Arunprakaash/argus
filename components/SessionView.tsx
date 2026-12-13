@@ -275,7 +275,7 @@ export default function SessionView({
 
         {/* ── Transcript ─────────────────────────────────────── */}
         {/* Stays mounted on other tabs so the replay keeps its place (and can be seeked from notes). */}
-        <div hidden={tab !== "Transcript"}>
+        <div className="transcript-tab" hidden={tab !== "Transcript"}>
           {interviewVideoUrl
             ? (
               <TranscriptReplayPanel
