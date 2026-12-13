@@ -314,43 +314,6 @@ function CostChart({ points, bucket }: { points: TrendPoint[]; bucket: TrendBuck
   );
 }
 
-/* ── The same numbers as a table, for reading exact values ──────────────── */
-
-function TrendTable({ points, bucket, showCost }: { points: TrendPoint[]; bucket: TrendBucket; showCost: boolean }) {
-  const lines = useLines();
-  return (
-    <details className="tr-table">
-      <summary>Show as table</summary>
-      <div className="table-wrap tr-table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>{bucket === "week" ? "Week of" : "Day"}</th>
-              <th className="num">Sessions</th>
-              {OUTCOMES.slice(0, 2).map((o) => <th key={o.label} className="num">{o.label}</th>)}
-              {lines.map((l) => <th key={l.key} className="num">{RATES[l.key].label}</th>)}
-              <th className="num">Flags</th>
-              {showCost && <th className="num">Cost</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {[...points].reverse().map((p) => (
-              <tr key={p.d}>
-                <td>{bucketLabel(p.d, bucket)}</td>
-                <td className="num">{p.sessions}</td>
-                {OUTCOMES.slice(0, 2).map((o) => <td key={o.label} className="num">{o.count(p)}</td>)}
-                {lines.map((l) => <td key={l.key} className="num">{pct(rateOf(p, l.key))}</td>)}
-                <td className="num">{p.flags}</td>
-                {showCost && <td className="num">{p.costUsd != null ? fmtUsd(p.costUsd) : "—"}</td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </details>
-  );
-}
-
 function Tile({ label, info, value, sub }: { label: string; info?: ReactNode; value: string; sub?: string }) {
   return (
     <div className="stat-tile">
@@ -408,7 +371,6 @@ export default function SessionTrends({ trends }: { trends: Trends }) {
         <div className="card-b"><RatesChart points={points} bucket={bucket} /></div>
       </section>
 
-      <TrendTable points={points} bucket={bucket} showCost={cost != null} />
     </>
   );
 }
