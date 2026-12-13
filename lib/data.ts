@@ -14,6 +14,7 @@ import { peopleById } from "./people-db";
 import { displayName } from "./people";
 import type { TurnRow } from "./transcript-timeline";
 import { NOTE_COLUMNS, notePeopleIds, toThreads, type NoteRow, type NoteThread } from "./notes";
+import { countsFromRpc, type TrendBucket, type TrendPoint, type TrendRpcPoint, type Trends } from "./trends";
 
 // Server-side data access for the dashboard (service-role; RLS-bypassing).
 // Every function is scoped to one workspace; the WorkspaceId comes from an
@@ -136,6 +137,17 @@ type UsageRow = {
   audio_sec: number;
 };
 
+/** A usage row aggregated in Postgres, as the pricing input. */
+const usageLine = (u: UsageRow) => ({
+  type: u.type,
+  model: u.model ?? "unknown",
+  inputTokens: Number(u.input_tokens) || 0,
+  cachedTokens: Number(u.cached_tokens) || 0,
+  outputTokens: Number(u.output_tokens) || 0,
+  characters: Number(u.characters) || 0,
+  audioSec: Number(u.audio_sec) || 0,
+});
+
 type StatsRpc = {
   total: number;
   completed: number;
@@ -171,18 +183,7 @@ export async function getDashboardStats(
   if (error) throw new Error(`dashboard_stats: ${error.message}`);
   const r = data as StatsRpc;
 
-  const cost = await priceUsage(
-    (r.usage ?? []).map((u) => ({
-      type: u.type,
-      model: u.model ?? "unknown",
-      inputTokens: Number(u.input_tokens) || 0,
-      cachedTokens: Number(u.cached_tokens) || 0,
-      outputTokens: Number(u.output_tokens) || 0,
-      characters: Number(u.characters) || 0,
-      audioSec: Number(u.audio_sec) || 0,
-    })),
-    plan,
-  );
+  const cost = await priceUsage((r.usage ?? []).map(usageLine), plan);
 
   return {
     total: Number(r.total) || 0,
@@ -193,6 +194,38 @@ export async function getDashboardStats(
     avgDurationSec: r.avg_duration_sec != null ? Number(r.avg_duration_sec) : null,
     cost,
   };
+}
+
+/** Above this many days a trend is drawn per week instead of per day. */
+const TREND_MAX_DAILY_BUCKETS = 92;
+
+/** Session outcomes per day (or week) for Analytics; each bucket priced like the dashboard total. */
+export async function getSessionTrends(ws: WorkspaceId, opts: WindowFilter & { tz?: string } = {}): Promise<Trends> {
+  const tz = opts.tz ?? "UTC";
+  const [{ data, error }, plan] = await Promise.all([
+    db().rpc("session_trends", {
+      p_workspace: ws,
+      ...windowArgs(resolveWindow(opts, tz)),
+      p_tz: tz,
+      p_max_days: TREND_MAX_DAILY_BUCKETS,
+    }),
+    costPlan(ws),
+  ]);
+  if (error) throw new Error(`session_trends: ${error.message}`);
+  const r = data as { bucket: TrendBucket; points: (TrendRpcPoint & { usage: UsageRow[] })[] };
+
+  let costProblem: string | null = null;
+  const points = await Promise.all(r.points.map(async (p): Promise<TrendPoint> => {
+    const cost = p.usage.length ? await priceUsage(p.usage.map(usageLine), plan) : null;
+    if (cost?.problem) costProblem = cost.problem;
+    return {
+      d: p.d,
+      ...countsFromRpc(p),
+      avgDurationSec: p.avg_duration_sec != null ? Number(p.avg_duration_sec) : null,
+      costUsd: cost ? cost.totalUsd : 0,
+    };
+  }));
+  return { bucket: r.bucket, points, costProblem };
 }
 
 /** One session's cost from the usage LiveKit reported for it. */

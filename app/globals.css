@@ -1251,6 +1251,19 @@ tbody tr.kb-focused { background: var(--panel-2); outline: 2px solid var(--focus
 .pf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .pf-grid .pf-card { margin-bottom: 0; }
 @media (max-width: 900px) { .pf-grid { grid-template-columns: 1fr; } }
+/* Analytics → Sessions trends */
+.tr-grid { margin-bottom: 16px; }
+.tr-chart { position: relative; }
+.tr-sub { margin-top: 2px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tr-legend { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.tr-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.tr-legend i { width: 10px; height: 10px; border-radius: 2px; }
+.tr-legend i.line { width: 14px; height: 0; border-radius: 0; border-top: 2px solid; }
+.tr-table { margin: 4px 0 8px; }
+.tr-table summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted); padding: 4px 0; }
+.tr-table summary:hover { color: var(--text); }
+.tr-table-wrap { margin-top: 8px; max-height: 360px; overflow-y: auto; }
+.tr-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .pf-ax { font-size: 11px; fill: var(--muted); font-variant-numeric: tabular-nums; }
 .pf-end { font-size: 12px; fill: var(--text); font-variant-numeric: tabular-nums; }
 .pf-end.pf-muted { fill: var(--muted); }

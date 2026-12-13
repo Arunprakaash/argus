@@ -1,26 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { useWidth } from "./use-width";
 import type { ResponseTimeStats } from "@/lib/data";
 import { STAGES, fmtSec, latencyLevel, SLOW_SEC } from "@/lib/response-time";
 import { useChartTip, InfoTip } from "./ChartTip";
 import { displayName } from "@/lib/format";
 import { useWorkspace } from "./workspace-context";
 import { useTerms } from "./agent-profile-context";
-
-function useWidth<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  const [w, setW] = useState(0);
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  return [ref, w] as const;
-}
 
 const fmtDay = (d: string, long = false) =>
   new Date(`${d}T00:00:00Z`).toLocaleDateString(undefined, long
