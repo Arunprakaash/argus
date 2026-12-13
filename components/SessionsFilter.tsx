@@ -5,6 +5,7 @@ import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import { useCallback, useTransition, useState, useRef, useEffect } from "react";
 import { statusBadgeClass, fmtDuration } from "@/lib/format";
 import SessionsTable from "@/components/SessionsTable";
+import Pager from "@/components/Pager";
 import type { SessionRow } from "@/lib/data";
 import { useWorkspace } from "./workspace-context";
 import { useTerms } from "./agent-profile-context";
@@ -267,6 +268,7 @@ export default function SessionsFilter({
 
           <DateRangeFilter defaultPeriod="all" navigate={(href) => startTransition(() => router.push(href))} />
           <SaveViewButton />
+          {nlResults === null && <Pager page={page} total={total} totalPages={totalPages} />}
         </div>
       </div>
 
@@ -308,7 +310,7 @@ export default function SessionsFilter({
         </div>
       ) : (
         <div style={{ opacity: isPending ? 0.55 : 1, transition: "opacity 120ms" }} aria-busy={isPending}>
-          <SessionsTable sessions={sessions} page={page} total={total} totalPages={totalPages} />
+          <SessionsTable sessions={sessions} />
         </div>
       )}
     </div>

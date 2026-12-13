@@ -569,14 +569,15 @@ audio { width: 100%; margin-top: 4px; }
 }
 .filter-select:focus { background: var(--panel); }
 
-/* ── Pagination ───────────────────────────────────────────── */
-.pagination {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 12px 0; font-size: 13px;
+/* ── Pagination: right end of the filter row (components/Pager.tsx) ── */
+.pager { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 12px; }
+.pg-info { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pg-step { display: inline-flex; align-items: center; justify-content: center; width: 36px; padding: 0; color: var(--text); text-decoration: none; }
+.pg-step[aria-disabled="true"], .pg-step[aria-disabled="true"]:hover { color: var(--muted-2); opacity: .5; cursor: not-allowed; background: var(--bg); }
+.pg-curr {
+  display: inline-flex; align-items: center; padding: 0 12px; min-width: 56px; justify-content: center;
+  border-right: 1px solid var(--border-strong); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
-.pg-info { color: var(--muted); }
-.pg-btns { display: flex; align-items: center; gap: 8px; }
-.pg-curr { color: var(--muted); min-width: 48px; text-align: center; }
 
 /* ── Session notes panel (components/NotesPanel.tsx) ─────── */
 .notes-panel { display: flex; flex-direction: column; height: 100%; min-height: 0; }

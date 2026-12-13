@@ -1,33 +1,19 @@
 "use client";
 
 import { LocalTime } from "@/components/timezone";
-import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { statusBadgeClass, fmtDuration, titleCase } from "@/lib/format";
 import type { SessionRow } from "@/lib/data";
-import { PAGE_SIZE } from "@/lib/paging";
 import { useWorkspace } from "./workspace-context";
 import { useTerms } from "./agent-profile-context";
 
 
-export default function SessionsTable({
-  sessions,
-  page,
-  total,
-  totalPages,
-}: {
-  sessions: SessionRow[];
-  page: number;
-  total: number;
-  totalPages: number;
-}) {
+export default function SessionsTable({ sessions }: { sessions: SessionRow[] }) {
   const router = useRouter();
-  const params = useSearchParams();
   const { Person } = useTerms();
   const ws = useWorkspace();
   const sessionHref = (id: string) => `${ws.path}/sessions/${id}`;
-  const from = (page - 1) * PAGE_SIZE + 1;
   const [focused, setFocused] = useState(-1);
   const rowRefs = useRef<(HTMLTableRowElement | null)[]>([]);
 
@@ -51,12 +37,6 @@ export default function SessionsTable({
     return () => window.removeEventListener("keydown", handler);
   }, [focused, sessions, router]);
 
-  function pageHref(p: number) {
-    const next = new URLSearchParams(params.toString());
-    next.set("page", String(p));
-    return `?${next.toString()}`;
-  }
-  const to = Math.min(page * PAGE_SIZE, total);
 
   return (
     <div>
@@ -114,21 +94,6 @@ export default function SessionsTable({
         </table>
       </div>
 
-      {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="pagination">
-          <span className="pg-info">{from}–{to} of {total}</span>
-          <div className="pg-btns">
-            {page > 1
-              ? <Link href={pageHref(page - 1)} className="btn">← Prev</Link>
-              : <span className="btn" style={{ opacity: 0.35, cursor: "not-allowed" }}>← Prev</span>}
-            <span className="pg-curr">{page} / {totalPages}</span>
-            {page < totalPages
-              ? <Link href={pageHref(page + 1)} className="btn">Next →</Link>
-              : <span className="btn" style={{ opacity: 0.35, cursor: "not-allowed" }}>Next →</span>}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
