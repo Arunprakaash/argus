@@ -41,6 +41,20 @@ Deno.test("saving rejects bad input", () => {
   assertEquals(bad({ ...PRESETS.generic, tools: { "bad name": { label: "x" } } }), false);
   assertEquals(bad({ ...PRESETS.generic, tools: { ok: { label: "x", flag: "Not Snake" } } }), false);
   assertEquals(bad({ ...PRESETS.generic, coverage: "yes" }), false);
+  assertEquals(bad({ ...PRESETS.generic, testCallers: "Bot" }), false);
+  assertEquals(bad({ ...PRESETS.generic, testCallers: ['Say "hi"'] }), false);
+  assertEquals(bad({ ...PRESETS.generic, testCallers: ["  "] }), false);
+});
+
+Deno.test("test callers: Sia's check is one; a saved list is trimmed, de-duplicated and kept", () => {
+  assertEquals(PRESETS.sia.testCallers, ["Synthetic Candidate"]);
+  assertEquals(PRESETS.generic.testCallers, []);
+  const r = validateStoredProfile({ preset: "generic", profile: { ...PRESETS.generic, testCallers: [" QA Bot ", "QA Bot", "Load test"] } });
+  if (!r.ok) throw new Error(r.error);
+  assertEquals(r.stored.overrides, { testCallers: ["QA Bot", "Load test"] });
+  assertEquals(resolveAgentProfile(r.stored).testCallers, ["QA Bot", "Load test"]);
+  // Profiles saved before test callers existed keep their preset's list.
+  assertEquals(resolveAgentProfile({ version: 1, preset: "sia", overrides: { coverage: false } }).testCallers, ["Synthetic Candidate"]);
 });
 
 // The coverage prompt Argus used before profiles had words: Sia's must not change.

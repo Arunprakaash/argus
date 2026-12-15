@@ -71,6 +71,8 @@ export type SessionFilters = WindowFilter & {
   flagType?: string;
   /** Only sessions with this issue, or with any issue. */
   issue?: IssueFilter;
+  /** Leave out sessions whose person goes by one of these names (the profile's test callers). */
+  excludeCallers?: string[];
   /** Reviewer's IANA timezone; "today" means their local day. */
   tz?: string;
 };
@@ -141,6 +143,12 @@ export async function listSessions(
   const term = q ? sanitizeSearch(q) : "";
   if (term) {
     query = query.or(`candidate_name.ilike.%${term}%,room_name.ilike.%${term}%`);
+  }
+
+  if (filters.excludeCallers?.length) {
+    // `not.in` alone would also drop sessions with no name. Names hold no quotes (see validateAgentProfile).
+    const names = filters.excludeCallers.map((n) => `"${n}"`).join(",");
+    query = query.or(`candidate_name.is.null,candidate_name.not.in.(${names})`);
   }
 
   if (status === "active") {
