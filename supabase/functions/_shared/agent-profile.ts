@@ -1,6 +1,7 @@
 // Agent profile: how Argus reads one workspace's agent. Which tool calls are
 // flags, what marks an interview complete (and so when the agent tried to close
-// too early), whether fixed questions are re-checked, and the words for its calls.
+// too early), whether fixed questions are re-checked, the words for its calls,
+// and which callers are tests.
 //
 // Shared by the Next.js app (lib/agent-profile.ts) and the analyze Edge Function,
 // so it must stay dependency-free and valid in both Node and Deno.
@@ -8,7 +9,7 @@
 // Stored per workspace in public.workspace_settings under AGENT_PROFILE_KEY as
 // { version: 1, preset, overrides? }: the preset lives here, so a fix to a preset
 // reaches every workspace that uses it. Each overridden section (tools, completion,
-// coverage, terms) replaces the preset's section whole; sections a profile no
+// coverage, terms, testCallers) replaces the preset's section whole; sections a profile no
 // longer has (an old judge or review) are ignored.
 
 export const AGENT_PROFILE_KEY = "agent_profile";
@@ -39,6 +40,9 @@ export type AgentProfile = {
   /** Re-check that each fixed question was asked. */
   coverage: boolean;
   terms: Terms;
+  /** Names the person on a test call goes by (exact match). The Sessions list hides
+   *  their sessions unless the viewer asks for them. */
+  testCallers: string[];
 };
 
 const SIA: AgentProfile = {
@@ -55,6 +59,8 @@ const SIA: AgentProfile = {
   completion: { tool: "complete_interview", failedPattern: "items to finish before closing|revisit|missing|not .*asked|haven't asked" },
   coverage: true,
   terms: { person: "candidate", conversation: "interview", agent: "interviewer" },
+  // The scheduled check that calls Sia to make sure it's up.
+  testCallers: ["Synthetic Candidate"],
 };
 
 const GENERIC: AgentProfile = {
@@ -62,6 +68,7 @@ const GENERIC: AgentProfile = {
   completion: null,
   coverage: true,
   terms: { person: "caller", conversation: "call", agent: "agent" },
+  testCallers: [],
 };
 
 export const PRESETS = { sia: SIA, generic: GENERIC } as const;
@@ -76,7 +83,7 @@ export const DEFAULT_PRESET: PresetId = "generic";
 
 export type StoredAgentProfile = { version: 1; preset: PresetId; overrides?: Partial<AgentProfile> };
 
-const SECTIONS = ["tools", "completion", "coverage", "terms"] as const satisfies readonly (keyof AgentProfile)[];
+const SECTIONS = ["tools", "completion", "coverage", "terms", "testCallers"] as const satisfies readonly (keyof AgentProfile)[];
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const isPreset = (v: unknown): v is PresetId => typeof v === "string" && v in PRESETS;
@@ -94,6 +101,7 @@ export function resolveAgentProfile(raw: unknown): AgentProfile {
     completion: o.completion === null || isObject(o.completion) ? (o.completion as AgentProfile["completion"]) : base.completion,
     coverage: typeof o.coverage === "boolean" ? o.coverage : base.coverage,
     terms: isObject(o.terms) ? (o.terms as AgentProfile["terms"]) : base.terms,
+    testCallers: Array.isArray(o.testCallers) ? o.testCallers.filter((n): n is string => typeof n === "string") : base.testCallers,
   };
 }
 
@@ -108,17 +116,19 @@ export function toStoredProfile(preset: PresetId, profile: AgentProfile): Stored
 }
 
 /** Limits on what a workspace admin can save, so a profile stays a few KB and every pattern compiles. */
-export const PROFILE_LIMITS = { tools: 50, name: 64, label: 80, pattern: 200, term: 30 } as const;
+export const PROFILE_LIMITS = { tools: 50, name: 64, label: 80, pattern: 200, term: 30, testCallers: 20, caller: 80 } as const;
 const TERM = /^[a-z][a-z -]*$/;
 const TOOL_NAME = /^[A-Za-z0-9_.:-]+$/;
 const SNAKE = /^[a-z0-9_]{1,40}$/;
+/** Quotes and backslashes would break the list filter the Sessions query builds from these names. */
+const CALLER_NAME = /^[^"\\]+$/;
 
 /** A full profile from untrusted input, or an error message naming the first problem. */
 export function validateAgentProfile(raw: unknown): { ok: true; profile: AgentProfile } | { ok: false; error: string } {
   const L = PROFILE_LIMITS;
   const fail = (error: string) => ({ ok: false as const, error });
   if (!isObject(raw)) return fail("Profile must be an object.");
-  const { tools, completion, coverage, terms } = raw;
+  const { tools, completion, coverage, terms, testCallers } = raw;
 
   if (!isObject(tools)) return fail("Tools must be an object.");
   const entries = Object.entries(tools);
@@ -161,6 +171,17 @@ export function validateAgentProfile(raw: unknown): { ok: true; profile: AgentPr
     cleanTerms[k] = t;
   }
 
+  if (!Array.isArray(testCallers)) return fail("Test callers must be a list.");
+  if (testCallers.length > L.testCallers) return fail(`At most ${L.testCallers} test callers.`);
+  const cleanCallers: string[] = [];
+  for (const n of testCallers) {
+    const name = typeof n === "string" ? n.trim() : "";
+    if (!name || name.length > L.caller || !CALLER_NAME.test(name)) {
+      return fail(`Test caller "${String(n)}": 1–${L.caller} characters, without quotes or backslashes.`);
+    }
+    if (!cleanCallers.includes(name)) cleanCallers.push(name);
+  }
+
   return {
     ok: true,
     profile: {
@@ -168,6 +189,7 @@ export function validateAgentProfile(raw: unknown): { ok: true; profile: AgentPr
       completion: cleanCompletion,
       coverage,
       terms: cleanTerms,
+      testCallers: cleanCallers,
     },
   };
 }

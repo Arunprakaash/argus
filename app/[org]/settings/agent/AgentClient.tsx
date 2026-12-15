@@ -5,7 +5,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import Select from "@/components/Select";
 import Switch from "@/components/Switch";
 import { PlusIcon, TrashIcon } from "@/components/icons";
-import { PRESET_NAMES, PRESET_SUMMARIES, PRESETS, PROFILE_LIMITS, type AgentProfile, type PresetId, type Terms } from "@/lib/agent-profile";
+import { cap, PRESET_NAMES, PRESET_SUMMARIES, PRESETS, PROFILE_LIMITS, type AgentProfile, type PresetId, type Terms } from "@/lib/agent-profile";
 import { DEFAULT_RECORDING_FIELD, DEFAULT_RECORDING_REGION, type RecordingSourceView } from "@/lib/recording-source";
 import { postJson, type Status } from "../integrations/integration-ui";
 
@@ -17,6 +17,8 @@ type Form = {
   completion: { on: boolean; tool: string; pattern: string };
   coverage: boolean;
   terms: Terms;
+  /** One name per line. */
+  testCallers: string;
 };
 
 function toForm(p: AgentProfile): Form {
@@ -25,6 +27,7 @@ function toForm(p: AgentProfile): Form {
     completion: { on: !!p.completion, tool: p.completion?.tool ?? "", pattern: p.completion?.failedPattern ?? "" },
     coverage: p.coverage,
     terms: { ...p.terms },
+    testCallers: p.testCallers.join("\n"),
   };
 }
 
@@ -40,6 +43,7 @@ function toProfile(f: Form): AgentProfile {
       conversation: f.terms.conversation.trim().toLowerCase(),
       agent: f.terms.agent.trim().toLowerCase(),
     },
+    testCallers: f.testCallers.split("\n").map((n) => n.trim()).filter(Boolean),
   };
 }
 
@@ -188,6 +192,26 @@ export default function AgentClient({ workspaceId, preset: savedPreset, profile:
             checked={form.coverage}
             onChange={(coverage) => set({ coverage })}
           />
+        </div>
+      </Section>
+
+      <Section
+        title="Test calls"
+        sub={`Calls from these names are tests, such as an uptime check. The Sessions list hides them until you turn on Test calls or search for the name.`}
+        edited={edited("testCallers")}
+      >
+        <div className="card ag-card">
+          <label className="field-group">
+            <span className="field-label">{`${cap(form.terms.person || base.terms.person)} names, one per line`}</span>
+            <textarea
+              className="inp"
+              rows={3}
+              value={form.testCallers}
+              placeholder="Synthetic Candidate"
+              onChange={(e) => set({ testCallers: e.target.value })}
+            />
+            <span className="field-hint">{`Exact names, up to ${PROFILE_LIMITS.testCallers}.`}</span>
+          </label>
         </div>
       </Section>
 

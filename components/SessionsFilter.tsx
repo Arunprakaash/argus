@@ -13,6 +13,7 @@ import Select from "./Select";
 import { ANY_ISSUE, issuesFor, parseIssueFilter } from "@/lib/issues";
 import SaveViewButton from "./SaveViewButton";
 import DateRangeFilter from "./DateRangeFilter";
+import { SHOW_TEST_CALLS, showTestCalls } from "@/lib/test-calls";
 
 const STATUSES = [
   { value: "", label: "All" },
@@ -112,6 +113,8 @@ export default function SessionsFilter({
   const status = params.get("status") ?? "";
   const issue = parseIssueFilter(params.get("issue")) ?? "";
   const profile = useAgentProfile();
+  const tests = params.get("tests") ?? "";
+  const testsShown = showTestCalls({ q, tests });
   const issueOptions = [
     { value: "", label: "All sessions" },
     { value: ANY_ISSUE, label: "Any issue" },
@@ -279,6 +282,20 @@ export default function SessionsFilter({
           <div className="issue-filter" data-on={issue !== ""}>
             <Select label="Issues" value={issue} options={issueOptions} onChange={(v) => push({ issue: v })} />
           </div>
+          {profile.testCallers.length > 0 && (
+            <div className="filter-group">
+              <button
+                type="button"
+                className={`pill${testsShown ? " active" : ""}`}
+                aria-pressed={testsShown}
+                disabled={!!q}
+                title={q ? "Name searches always include test calls." : `Calls from ${profile.testCallers.join(", ")}`}
+                onClick={() => push({ tests: tests ? "" : SHOW_TEST_CALLS })}
+              >
+                Test calls
+              </button>
+            </div>
+          )}
           <SaveViewButton />
           {nlResults === null && <Pager page={page} total={total} totalPages={totalPages} />}
         </div>

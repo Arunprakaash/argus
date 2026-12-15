@@ -1,7 +1,8 @@
 import { parseIssueFilter } from "@/lib/issues";
 import { listSessions, getDashboardStats, getResponseTimeStats } from "@/lib/data";
 import { PAGE_SIZE } from "@/lib/paging";
-import { getSemanticSearchSettings } from "@/lib/settings";
+import { getAgentProfile, getSemanticSearchSettings } from "@/lib/settings";
+import { showTestCalls } from "@/lib/test-calls";
 import SessionsFilter from "@/components/SessionsFilter";
 import LiveIndicator from "@/components/LiveIndicator";
 import DashboardStrip from "@/components/DashboardStrip";
@@ -26,12 +27,14 @@ export default async function SessionsPage({
   const issue = parseIssueFilter(sp.issue);
   const { ws } = await requireWorkspace(org, workspace);
   const page = Math.max(1, Number(pageParam ?? 1));
+  const { testCallers } = await getAgentProfile(ws.id);
+  const excludeCallers = showTestCalls(sp) ? undefined : testCallers;
 
   const tz = await getRequestTimeZone();
   const range = rangeFilter(sp, tz, "all");
 
   const [{ sessions, total }, stats, semanticSearch, responseTime] = await Promise.all([
-    listSessions(ws.id, { page, q, status, issue, ...range, tz }),
+    listSessions(ws.id, { page, q, status, issue, excludeCallers, ...range, tz }),
     // Strip follows the date filter so its totals match the table.
     getDashboardStats(ws.id, { ...range, tz }),
     getSemanticSearchSettings(ws.id),

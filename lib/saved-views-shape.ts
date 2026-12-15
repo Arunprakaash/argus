@@ -2,7 +2,7 @@
 // table: supabase/migrations/0029_views_moments_test_cases.sql.
 
 /** The Sessions list's filter parameters, in the order a view stores them. Paging isn't part of a view. */
-export const SESSION_FILTER_PARAMS = ["q", "status", "issue", "period", "from", "to"] as const;
+export const SESSION_FILTER_PARAMS = ["q", "status", "issue", "tests", "period", "from", "to"] as const;
 export type SessionFilterParam = (typeof SESSION_FILTER_PARAMS)[number];
 export type SessionFilters = Partial<Record<SessionFilterParam, string>>;
 
