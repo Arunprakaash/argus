@@ -35,5 +35,12 @@ describe("session player model", () => {
     expect(resultData({ content: [{ type: "text", text: 'Turns 1–2 of 2.\nMore context.\n\n{"turns":[],"next_cursor":null}' }] })).toEqual({ turns: [], next_cursor: null });
     expect(resultData({ content: [{ type: "text", text: "This session has no recording." }] })).toBeUndefined();
     expect(resultData({ content: [] })).toBeUndefined();
+    // Claude Code puts resource links as text blocks ahead of the summary.
+    expect(resultData({
+      content: [
+        { type: "text", text: "[Resource link: Session summary] argus://sessions/s1" },
+        { type: "text", text: 'Ada: completed.\n\n{"id":"s1"}' },
+      ],
+    })).toEqual({ id: "s1" });
   });
 });
