@@ -110,10 +110,10 @@ button:disabled { cursor: default; opacity: .45; }
 .event.flag { color: var(--flag); }
 .event.note { color: var(--note); }
 
-/* ── Expanded (the host's fullscreen): video and scorecard left, transcript right ── */
-body[data-display-mode="fullscreen"] .app { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(300px, 1fr); height: 100vh; }
-body[data-display-mode="fullscreen"] .main { overflow-y: auto; }
-body[data-display-mode="fullscreen"] .script { max-height: none; border-top: 0; border-left: 1px solid var(--line); }
+/* ── Fullscreen (the host's own control): still one column, the transcript fills what's left ── */
+body[data-display-mode="fullscreen"] .app { display: flex; flex-direction: column; height: 100vh; max-width: 960px; margin: 0 auto; }
+body[data-display-mode="fullscreen"] .stage { max-height: 55vh; margin-left: auto; margin-right: auto; }
+body[data-display-mode="fullscreen"] .script { flex: 1; min-height: 0; max-height: none; }
 
 @media (max-width: 520px) {
   .turn { grid-template-columns: 1fr; gap: 2px; }
