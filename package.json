@@ -7,15 +7,21 @@
   },
   "description": "Standalone observability/QA dashboard backend for the LiveKit interview agent.",
   "scripts": {
+    "predev": "npm run build:apps",
     "dev": "next dev",
+    "build:apps": "node scripts/build-mcp-apps.mjs",
+    "prebuild": "npm run build:apps",
     "build": "next build",
     "start": "next start",
+    "pretypecheck": "npm run build:apps",
     "typecheck": "next typegen && tsc --noEmit",
+    "pretest": "npm run build:apps",
     "test": "vitest run"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1188.0",
     "@aws-sdk/s3-request-presigner": "^3.1188.0",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
     "@modelcontextprotocol/server": "^2.5.0",
     "@react-pdf/renderer": "4.9.2",
     "@supabase/ssr": "^0.12.7",
@@ -30,10 +36,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^22.20.7",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "pg": "^8.23.1",
+    "rolldown": "^1.4.0",
     "supabase": "^2.108.0",
     "typescript": "^6.0.3",
     "vitest": "^5.1.2"

@@ -7,7 +7,7 @@ import { clientGuides } from "@/lib/mcp/clients";
 import { mcpConfig } from "@/lib/mcp/config";
 import { MCP_PERMISSIONS, PERMISSION_TITLE, type Permission } from "@/lib/permissions";
 import { requireOrg } from "@/lib/tenancy";
-import { TOOLS } from "@/lib/mcp/tools";
+import { MODEL_TOOLS } from "@/lib/mcp/tools";
 import { supabaseServer } from "@/lib/supabase-server";
 import { revokeApp } from "./actions";
 import McpConnect, { CopyButton } from "./McpConnect";
@@ -33,8 +33,8 @@ async function lastUsedByClient(userId: string, clientIds: string[]) {
 
 /** Tools grouped by the permission they need, in registry order. */
 const toolGroups = () => {
-  const groups = new Map<Permission, typeof TOOLS>();
-  for (const t of TOOLS) groups.set(t.permission, [...(groups.get(t.permission) ?? []), t]);
+  const groups = new Map<Permission, typeof MODEL_TOOLS>();
+  for (const t of MODEL_TOOLS) groups.set(t.permission, [...(groups.get(t.permission) ?? []), t]);
   return [...groups];
 };
 
@@ -67,7 +67,7 @@ export default async function McpPage({ params }: { params: Promise<{ org: strin
 
       <div className="mcp-grid">
         <section>
-          <h2 className="mcp-h">Tools <span>{TOOLS.length}</span></h2>
+          <h2 className="mcp-h">Tools <span>{MODEL_TOOLS.length}</span></h2>
           <div className="card mcp-tools">
             {toolGroups().map(([perm, tools]) => (
               <div key={perm} className={`mcp-tgroup${permissions.includes(perm) ? "" : " off"}`}>
