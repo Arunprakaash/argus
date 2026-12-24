@@ -45,15 +45,24 @@ type ToolResultLike = { structuredContent?: unknown; content?: { type: string; t
 /**
  * A tool result's data. Some hosts hand an app only the result's `content`, so
  * when `structuredContent` is missing this reads the JSON Argus puts on the last
- * line of the text block (after the summary; see encode in lib/mcp/define.ts).
+ * line of its text block (after the summary; see encode in lib/mcp/define.ts).
+ * Hosts may add text blocks of their own (Claude Code turns resource links into
+ * "[Resource link: …]" lines ahead of it), so every text block is tried, last first.
  */
 export function resultData<T>(res: ToolResultLike): T | undefined {
   if (res.structuredContent && typeof res.structuredContent === "object") return res.structuredContent as T;
-  const text = res.content?.find((c) => c.type === "text")?.text;
-  if (!text) return undefined;
+  const texts = (res.content ?? []).filter((c) => c.type === "text" && c.text).map((c) => c.text!);
+  for (const text of texts.reverse()) {
+    const data = parseLastLine(text);
+    if (data) return data as T;
+  }
+  return undefined;
+}
+
+function parseLastLine(text: string): object | undefined {
   try {
     const data: unknown = JSON.parse(text.slice(text.lastIndexOf("\n") + 1));
-    return data && typeof data === "object" ? (data as T) : undefined;
+    return data && typeof data === "object" ? data : undefined;
   } catch {
     return undefined;
   }
