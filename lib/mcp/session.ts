@@ -34,6 +34,10 @@ export const SessionSummary = z.object({
   duration_sec: z.number().nullable(),
   turns: z.object({ candidate: z.number().int(), agent: z.number().int(), interrupted: z.number().int() }),
   analyses: z.partialRecord(z.enum(ANALYSIS_KINDS), Analysis),
+  questions: z.object({
+    total: z.number().int(),
+    asked: z.number().int().nullable().describe("null until the coverage re-check is done"),
+  }).nullable().describe("The fixed questions, when this agent has them"),
   flags: z.array(z.object({ type: z.string(), t: z.number().nullable() })),
   response_time: z.object({
     replies: z.number().int(),
@@ -75,6 +79,10 @@ export function toSessionSummary(ws: McpWorkspace, d: SessionDetail): SessionSum
     if (a) analyses[kind] = { status: String(a.status), verdict: a.verdict, model: str(a.model) };
   }
 
+  const fixedQuestions = Array.isArray(s.fixed_questions) ? s.fixed_questions : [];
+  const coverage = analyses.coverage_recheck;
+  const missing = coverage?.status === "done" ? (coverage.verdict as { missing?: unknown[] } | null)?.missing : undefined;
+
   return {
     id: String(s.id),
     candidate: candidateName(str(s.candidate_name)),
@@ -92,6 +100,9 @@ export function toSessionSummary(ws: McpWorkspace, d: SessionDetail): SessionSum
       interrupted: turns.filter((t) => t.interrupted).length,
     },
     analyses,
+    questions: d.profile.coverage && fixedQuestions.length > 0
+      ? { total: fixedQuestions.length, asked: Array.isArray(missing) ? fixedQuestions.length - missing.length : null }
+      : null,
     flags: (d.flags as { type: string; ts: string | null }[]).map((f) => ({ type: f.type, t: secondsFrom(start, f.ts) })),
     response_time: replyStats(d.activity.replies),
     tools: [...toolCounts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count),

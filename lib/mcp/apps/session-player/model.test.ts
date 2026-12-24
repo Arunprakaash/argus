@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { markersOf, resultData, turnAt, turnStart, type Summary, type Turn } from "./model";
+import { binSpeakers, flagName, markersOf, resultData, spansOf, turnAt, turnStart, type Summary, type Turn } from "./model";
 
 const turn = (n: number, t: number | null, extra: Partial<Turn> = {}): Turn => ({ n, speaker: n % 2 ? "agent" : "candidate", t, text: `turn ${n}`, interrupted: false, ...extra });
 const summary = (extra: Partial<Summary> = {}): Summary => ({
-  id: "s1", candidate: "Ada", status: "completed", completion_reason: null, duration_sec: 60, flags: [], notes: [], url: "https://argus.test/o/w/sessions/s1", ...extra,
+  id: "s1", candidate: "Ada", agent: null, interview_type: null, status: "completed", completion_reason: null, started_at: null, duration_sec: 60,
+  questions: null, response_time: { replies: 0, median_sec: null, slow: 0 }, flags: [], notes: [], url: "https://argus.test/o/w/sessions/s1", ...extra,
 });
 
 describe("session player model", () => {
@@ -18,16 +19,32 @@ describe("session player model", () => {
     expect(turnAt(turns, 99)).toBe(2); // after the last turn: the last turn
   });
 
-  it("puts flags, notes and slow replies on the timeline in time order, skipping ones without a time", () => {
+  it("pins flags and notes in time order, skipping ones without a time", () => {
     const s = summary({
-      flags: [{ type: "closed_early", t: 30 }, { type: "talked_over", t: null }],
+      flags: [{ type: "closed_early", t: 30 }, { type: "talked_over", t: null }, { type: "out_of_context", t: 8 }],
       notes: [{ id: "n1", author: "Arun", note: "check this", t: 3, resolved: false }],
     });
-    expect(markersOf(s, turns)).toEqual([
-      { t: 3, kind: "note", label: "Note by Arun: check this" },
-      { t: 12, kind: "slow", label: "Slow reply: 4.2s" },
-      { t: 30, kind: "flag", label: "Closed Early" },
+    expect(markersOf(s)).toEqual([
+      { t: 3, kind: "note", label: "Note by Arun", detail: "check this" },
+      { t: 8, kind: "flag", label: "Out of context", detail: "" },
+      { t: 30, kind: "flag", label: "Closed early", detail: "" },
     ]);
+  });
+
+  it("names flags by their issue label, else in sentence case", () => {
+    expect(flagName("talked_over")).toBe("Talked over");
+    expect(flagName("camera_off")).toBe("Camera off");
+  });
+
+  it("splits the call into who spoke when, with a reply's wait as silence", () => {
+    // agent 0–5, candidate 5–12, then the agent waits 4.2 s and speaks until 20
+    expect(spansOf(turns)).toEqual([
+      { from: 0, to: 5, speaker: "agent" },
+      { from: 5, to: 12, speaker: "candidate" },
+      { from: 12, to: 16.2, speaker: null },
+      { from: 16.2, to: 20, speaker: "agent" },
+    ]);
+    expect(binSpeakers(spansOf(turns), 20, 5)).toEqual(["agent", "candidate", "candidate", null, "agent"]);
   });
 
   it("reads a result's data from structuredContent, else from the JSON line Argus puts after the summary", () => {
