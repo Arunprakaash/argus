@@ -13,3 +13,6 @@ supabase/.branches/
 __pycache__/
 *.pyc
 .venv/
+
+# MCP App views, bundled by scripts/build-mcp-apps.mjs
+lib/mcp/apps/generated/

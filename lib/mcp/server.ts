@@ -1,6 +1,7 @@
 import { McpServer, type McpServerFactory } from "@modelcontextprotocol/server";
 import { principalOf } from "./auth";
 import { mcpConfig } from "./config";
+import { registerApps } from "./apps";
 import { registerPrompts } from "./prompts";
 import { registerResources } from "./resources";
 import { TOOLS } from "./tools";
@@ -40,6 +41,7 @@ export const buildServer: McpServerFactory = ({ authInfo }) => {
   }
   registerResources(server, principal);
   registerPrompts(server, principal);
+  registerApps(server, principal);
   return server;
 };
 

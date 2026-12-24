@@ -1,5 +1,7 @@
 import type * as z from "zod/v4";
 import type { McpServer, ToolAnnotations, CallToolResult, ToolCallback } from "@modelcontextprotocol/server";
+import { RESOURCE_URI_META_KEY } from "@modelcontextprotocol/ext-apps/server";
+import type { McpUiToolMeta } from "@modelcontextprotocol/ext-apps";
 import type { McpWorkspace, Principal } from "./auth";
 import type { Permission } from "../permissions";
 import { assertWithinRateLimit, recordCall } from "./audit";
@@ -40,6 +42,8 @@ export type ToolDef<I extends z.ZodObject = z.ZodObject, O extends z.ZodObject =
   annotations: ToolAnnotations;
   input: I;
   output: O;
+  /** MCP Apps: the view that shows this tool's result (`resourceUri`), and who may call it (`visibility`; ["app"] hides it from the model). */
+  ui?: Pick<McpUiToolMeta, "resourceUri" | "visibility">;
   run: (args: z.output<I>, ctx: ToolContext<S>) => Promise<ToolOutput<z.output<O>>>;
 };
 
@@ -49,6 +53,8 @@ export type Tool = {
   title: string;
   description: string;
   permission: Permission;
+  /** Only an MCP App view calls it; the model never sees it. */
+  appOnly: boolean;
   register: (server: McpServer, principal: Principal) => void;
 };
 
@@ -57,6 +63,7 @@ export const defineTool = <I extends z.ZodObject, O extends z.ZodObject, S exten
   title: def.title,
   description: def.description,
   permission: def.permission,
+  appOnly: !!def.ui?.visibility && !def.ui.visibility.includes("model"),
   register: (server, principal) => registerTool(server, def, principal),
 });
 
@@ -77,6 +84,12 @@ function encode<O>(out: ToolOutput<O>): CallToolResult {
     ],
     structuredContent: out.data as Record<string, unknown>,
   };
+}
+
+/** Tool `_meta` for MCP Apps; the flat key is for hosts that predate `_meta.ui`. */
+function uiMeta(ui: ToolDef["ui"]): Record<string, unknown> | undefined {
+  if (!ui) return undefined;
+  return { ui, ...(ui.resourceUri ? { [RESOURCE_URI_META_KEY]: ui.resourceUri } : {}) };
 }
 
 const failure = (text: string): CallToolResult => ({ content: [{ type: "text", text }], isError: true });
@@ -102,6 +115,7 @@ function registerTool<I extends z.ZodObject, O extends z.ZodObject, S extends Sc
       inputSchema: inputSchema as I,
       outputSchema: def.output,
       annotations: { title: def.title, ...def.annotations },
+      _meta: uiMeta(def.ui),
     },
     // The SDK types the callback with a conditional type over the schema, which
     // TypeScript can't resolve for a generic I; the shape is the same.

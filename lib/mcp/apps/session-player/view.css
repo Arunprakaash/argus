@@ -1,0 +1,69 @@
+/* Host theme variables first (MCP Apps style keys), Argus-neutral fallbacks after. */
+:root {
+  color-scheme: light dark;
+  --bg: var(--color-background-primary, light-dark(#ffffff, #1f1f1e));
+  --bg-soft: var(--color-background-secondary, light-dark(#f5f5f4, #2a2a28));
+  --text: var(--color-text-primary, light-dark(#1c1c1a, #ececea));
+  --muted: var(--color-text-secondary, light-dark(#6b6b66, #a3a39e));
+  --line: var(--color-border-secondary, light-dark(#e4e4e0, #3a3a37));
+  --accent: var(--color-ring-primary, light-dark(#2563eb, #7aa2f7));
+  --flag: var(--color-text-danger, light-dark(#dc2626, #f87171));
+  --note: var(--color-text-info, light-dark(#2563eb, #7aa2f7));
+  --slow: var(--color-text-warning, light-dark(#a16207, #facc15));
+  --radius: var(--border-radius-md, 8px);
+  --font: var(--font-sans, system-ui, -apple-system, "Segoe UI", sans-serif);
+  --mono: var(--font-mono, ui-monospace, "SF Mono", Menlo, monospace);
+}
+[data-theme="light"] { color-scheme: light; }
+[data-theme="dark"] { color-scheme: dark; }
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body { font: 14px/1.45 var(--font); color: var(--text); }
+#root { display: flex; flex-direction: column; gap: 12px; padding: 14px; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); }
+.message { color: var(--muted); margin: 8px 0; }
+
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+h1 { font-size: 16px; font-weight: 600; margin: 0; }
+header p { margin: 2px 0 0; font-size: 13px; }
+.actions { display: flex; gap: 6px; flex-shrink: 0; }
+button { font: inherit; color: inherit; cursor: pointer; }
+.ghost { background: none; border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 10px; font-size: 12px; }
+.ghost:hover { background: var(--bg-soft); }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.media { width: 100%; border-radius: var(--radius); background: #000; max-height: 280px; }
+.media.audio { background: none; height: 40px; }
+body[data-display-mode="fullscreen"] .media { max-height: 50vh; }
+
+.timeline { display: flex; flex-direction: column; gap: 6px; }
+.track { position: relative; height: 22px; border-radius: 4px; background: var(--bg-soft); cursor: pointer; }
+.playhead { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; background: var(--text); pointer-events: none; }
+/* The hit target is wider than the 4px mark. */
+.marker { position: absolute; top: 0; bottom: 0; width: 12px; margin-left: -6px; padding: 0; border: 0; background: none; }
+.marker::after { content: ""; position: absolute; left: 4px; top: 3px; bottom: 3px; width: 4px; border-radius: 2px; background: currentColor; }
+.marker.flag { color: var(--flag); }
+.marker.note { color: var(--note); }
+.marker.slow { color: var(--slow); }
+.legend { display: flex; gap: 14px; font-size: 12px; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.dot { width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
+.dot.flag { color: var(--flag); } .dot.note { color: var(--note); } .dot.slow { color: var(--slow); }
+
+.turns { list-style: none; margin: 0; padding: 0; max-height: 360px; overflow-y: auto; border-top: 1px solid var(--line); position: relative; }
+body[data-display-mode="fullscreen"] .turns { max-height: none; }
+.turn { display: grid; grid-template-columns: 44px 1fr auto; gap: 10px; padding: 8px 6px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.turn:hover { background: var(--bg-soft); }
+.turn.active { background: var(--bg-soft); box-shadow: inset 3px 0 0 var(--accent); }
+.time { color: var(--muted); font-size: 12px; padding-top: 1px; }
+.who { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.turn.candidate .who { color: var(--text); }
+.body p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.badge { font-weight: 500; font-size: 11px; border: 1px solid var(--line); border-radius: 999px; padding: 0 6px; color: var(--muted); }
+.badge.slow { color: var(--slow); border-color: currentColor; }
+.badge.very-slow { color: var(--flag); border-color: currentColor; }
+.ask { visibility: hidden; align-self: start; }
+.turn:hover .ask, .turn.active .ask, .ask:focus-visible { visibility: visible; }
+@media (hover: none) { .ask { visibility: visible; } }
