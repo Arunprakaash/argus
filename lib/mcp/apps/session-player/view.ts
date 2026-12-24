@@ -10,7 +10,7 @@
 import { App, applyDocumentTheme, applyHostFonts, applyHostStyleVariables, type McpUiHostContext } from "@modelcontextprotocol/ext-apps";
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { fmtClock, SLOW_SEC, VERY_SLOW_SEC } from "../../../response-time";
-import { markersOf, turnAt, turnStart, type Media, type Summary, type Turn } from "./model";
+import { markersOf, resultData, turnAt, turnStart, type Media, type Summary, type Turn } from "./model";
 import { withMoment } from "../../../moments";
 import { titleCase } from "../../../format";
 
@@ -52,7 +52,9 @@ async function call<T>(name: string, args: Record<string, unknown>): Promise<T> 
     const text = res.content?.find((c) => c.type === "text");
     throw new Error(text && "text" in text ? text.text : `${name} failed`);
   }
-  return res.structuredContent as T;
+  const data = resultData<T>(res);
+  if (data === undefined) throw new Error(`Argus sent no data for ${name}. Try again.`);
+  return data;
 }
 
 async function loadTranscript(sessionId: string): Promise<Turn[]> {
@@ -256,8 +258,8 @@ app.ontoolinput = ({ arguments: args }) => {
 };
 
 app.ontoolresult = async (result) => {
-  if (result.isError || !result.structuredContent) return showMessage("Argus couldn't load this session.");
-  const summary = result.structuredContent as unknown as Summary;
+  const summary = result.isError ? undefined : resultData<Summary>(result);
+  if (!summary) return showMessage("Argus couldn't load this session.");
   showMessage("Loading the transcript and recording…");
   try {
     const [turns, media] = await fetchFor(summary.id);

@@ -39,3 +39,22 @@ export function markersOf(s: Summary, turns: Turn[]): Marker[] {
   return out.sort((a, b) => a.t - b.t);
 }
 
+
+type ToolResultLike = { structuredContent?: unknown; content?: { type: string; text?: string }[] };
+
+/**
+ * A tool result's data. Some hosts hand an app only the result's `content`, so
+ * when `structuredContent` is missing this reads the JSON Argus puts on the last
+ * line of the text block (after the summary; see encode in lib/mcp/define.ts).
+ */
+export function resultData<T>(res: ToolResultLike): T | undefined {
+  if (res.structuredContent && typeof res.structuredContent === "object") return res.structuredContent as T;
+  const text = res.content?.find((c) => c.type === "text")?.text;
+  if (!text) return undefined;
+  try {
+    const data: unknown = JSON.parse(text.slice(text.lastIndexOf("\n") + 1));
+    return data && typeof data === "object" ? (data as T) : undefined;
+  } catch {
+    return undefined;
+  }
+}
