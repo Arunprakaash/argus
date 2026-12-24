@@ -53,8 +53,6 @@ const ICONS = {
   play: '<path d="M7 4.5v15l12-7.5z" fill="currentColor"/>',
   pause: '<rect x="6" y="4.5" width="4" height="15" rx="1" fill="currentColor"/><rect x="14" y="4.5" width="4" height="15" rx="1" fill="currentColor"/>',
   external: '<path d="M9 5h10v10M19 5 6 18"/>',
-  expand: '<path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/>',
-  collapse: '<path d="M4 14h6v6M20 10h-6V4M10 14l-7 7M14 10l7-7"/>',
 };
 
 const showMessage = (text: string) => root.replaceChildren(el("p", { class: "message" }, text));
@@ -159,18 +157,6 @@ function render(s: Summary, turns: Turn[], media: Media, kind: "video" | "audio"
   const openBtn = el("button", { class: "btn", type: "button", title: "Open this session in Argus at this moment" }, "Open in Argus", icon(ICONS.external));
   openBtn.onclick = () => void app.openLink({ url: now() > 0 ? withMoment(s.url, now()) : s.url });
   const actions = el("div", { class: "actions" }, openBtn);
-  if (app.getHostContext()?.availableDisplayModes?.includes("fullscreen")) {
-    const label = el("span", {}, "Expand");
-    const fsBtn = el("button", { class: "btn", type: "button" }, icon(ICONS.expand), label);
-    fsBtn.onclick = async () => {
-      const next = app.getHostContext()?.displayMode === "fullscreen" ? "inline" : "fullscreen";
-      const { mode } = await app.requestDisplayMode({ mode: next });
-      const full = mode === "fullscreen";
-      label.textContent = full ? "Collapse" : "Expand";
-      fsBtn.firstElementChild!.replaceWith(icon(full ? ICONS.collapse : ICONS.expand));
-    };
-    actions.append(fsBtn);
-  }
   const meta = [s.interview_type ? titleCase(s.interview_type) : null, startedLabel(s.started_at)].filter(Boolean).join(" · ");
   const header = el("header", { class: "head" }, el("div", {}, el("h1", {}, s.candidate ?? "Unknown candidate"), meta ? el("p", {}, meta) : null), actions);
 
