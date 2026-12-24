@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markersOf, turnAt, turnStart, type Summary, type Turn } from "./model";
+import { markersOf, resultData, turnAt, turnStart, type Summary, type Turn } from "./model";
 
 const turn = (n: number, t: number | null, extra: Partial<Turn> = {}): Turn => ({ n, speaker: n % 2 ? "agent" : "candidate", t, text: `turn ${n}`, interrupted: false, ...extra });
 const summary = (extra: Partial<Summary> = {}): Summary => ({
@@ -28,5 +28,12 @@ describe("session player model", () => {
       { t: 12, kind: "slow", label: "Slow reply: 4.2s" },
       { t: 30, kind: "flag", label: "Closed Early" },
     ]);
+  });
+
+  it("reads a result's data from structuredContent, else from the JSON line Argus puts after the summary", () => {
+    expect(resultData({ structuredContent: { a: 1 }, content: [] })).toEqual({ a: 1 });
+    expect(resultData({ content: [{ type: "text", text: 'Turns 1–2 of 2.\nMore context.\n\n{"turns":[],"next_cursor":null}' }] })).toEqual({ turns: [], next_cursor: null });
+    expect(resultData({ content: [{ type: "text", text: "This session has no recording." }] })).toBeUndefined();
+    expect(resultData({ content: [] })).toBeUndefined();
   });
 });
